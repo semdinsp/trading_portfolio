@@ -216,4 +216,51 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     Schedule.broadcast({:snapshot, run.id})
     assert render(view) =~ @id
   end
+
+  describe "track record panel" do
+    test "with nothing measured, it is unproven and says when measuring starts", %{conn: conn} do
+      snapshot(good_sources())
+      {:ok, _view, html} = live(conn, ~p"/")
+
+      assert html =~ ~s(id="track-empty")
+      assert html =~ "0 of 20 sessions"
+      refute html =~ ~s(id="track-totals")
+    end
+
+    test "today's stored plan shows a provisional row; stored results show totals",
+         %{conn: conn} do
+      alias TradingPortfolio.{Repo, TrackRecord}
+      alias TradingPortfolio.TrackRecord.SessionResult
+
+      now = DateTime.utc_now()
+      run = snapshot(good_sources(), now: now)
+      {:ok, sp} = TrackRecord.store_plan(run, Snapshots.sources(run), now: now)
+
+      past = Date.add(sp.session_date, -1)
+
+      Repo.insert!(%SessionResult{
+        session_date: past,
+        stored_plan_id: sp.id,
+        run_id: run.id,
+        counted: true,
+        risk_unit: 36.0,
+        plan_usd: 12.5,
+        actual_usd: -4.0,
+        equal_usd: 3.0,
+        trades: %{"session" => 4},
+        strategies: [],
+        notes: [],
+        evaluated_at: now
+      })
+
+      {:ok, _view, html} = live(conn, ~p"/")
+
+      assert html =~ ~s(id="track-provisional")
+      assert html =~ ~s(id="track-#{past}")
+      assert html =~ "1 of 20 sessions"
+      assert html =~ ~r/id="track-total-plan".*?text-success[^>]*>\+?\$12\.50/s
+      assert html =~ ~r/id="track-total-actual".*?text-error[^>]*>-\$4\.00/s
+      refute html =~ ~r/\bedge\b/i
+    end
+  end
 end

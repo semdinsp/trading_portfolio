@@ -11,8 +11,12 @@ defmodule TradingPortfolio.Schedule do
     evaluated a label in today's session, record `confirmed` or `switched`
     (the matching alternative becomes the plan). At 09:45 with no label,
     record `unconfirmed`.
-  - `post_close/1` (16:15): snapshot every source again, for the track
-    record (phase 4).
+    After the snapshot, the plan for the morning label is stored for the
+    track record and the morning alert is sent.
+  - `post_close/1` (16:15): snapshot every source again, then measure and
+    store the result of every earlier session's stored plan
+    (`TradingPortfolio.TrackRecord`).
+  - A `switched` check also sends an alert.
 
   Nothing here writes to another app: the only calls out are the
   allowlisted reads in `TradingPortfolio.Sources.Fetcher`.
@@ -20,7 +24,9 @@ defmodule TradingPortfolio.Schedule do
   Every function takes `opts` so tests can inject `:now` and the fetchers.
   """
 
-  alias TradingPortfolio.{RegimeChecks, Snapshots}
+  require Logger
+
+  alias TradingPortfolio.{Alerts, RegimeChecks, Snapshots, TrackRecord}
   alias TradingPortfolio.Sources.Fetcher
   alias TradingCore.MarketHours
 
@@ -45,11 +51,50 @@ defmodule TradingPortfolio.Schedule do
   def trading_day?(%Date{} = d),
     do: Date.day_of_week(d) in 1..5 and not MarketHours.holiday?("US_EQUITIES", d)
 
-  @doc "08:45: snapshot every source."
-  def pre_open(opts \\ []), do: snapshot("pre_open", opts)
+  @doc "08:45: snapshot every source, store today's plan, send the morning alert."
+  def pre_open(opts \\ []) do
+    with {:ok, run} <- snapshot("pre_open", opts) do
+      safely("store today's plan", fn ->
+        now = Keyword.get(opts, :now, DateTime.utc_now())
 
-  @doc "16:15: snapshot every source again."
-  def post_close(opts \\ []), do: snapshot("post_close", opts)
+        case TrackRecord.store_plan(run, Snapshots.sources(run), now: now) do
+          {:ok, stored} ->
+            broadcast({:plan_stored, stored.session_date})
+            Alerts.morning(stored, TrackRecord.summary(TrackRecord.results()), opts)
+
+          other ->
+            Logger.warning("[Schedule] no plan stored for #{run.id}: #{inspect(other)}")
+        end
+      end)
+
+      {:ok, run}
+    end
+  end
+
+  @doc "16:15: snapshot every source again, then measure earlier sessions' plans."
+  def post_close(opts \\ []) do
+    with {:ok, run} <- snapshot("post_close", opts) do
+      safely("measure stored plans", fn ->
+        now = Keyword.get(opts, :now, DateTime.utc_now())
+
+        stored =
+          TrackRecord.finalize_due(run, Snapshots.sources(run), session_date(now), now: now)
+
+        if stored != [], do: broadcast({:results_stored, length(stored)})
+      end)
+
+      {:ok, run}
+    end
+  end
+
+  # The snapshot is already stored: a track-record or alert failure is
+  # logged and must not fail the job (a retry would snapshot again).
+  defp safely(what, fun) do
+    fun.()
+  rescue
+    e ->
+      Logger.error("[Schedule] #{what} failed: " <> Exception.format(:error, e, __STACKTRACE__))
+  end
 
   defp snapshot(kind, opts) do
     now = Keyword.get(opts, :now, DateTime.utc_now())
@@ -99,6 +144,10 @@ defmodule TradingPortfolio.Schedule do
                      run_id: morning && morning.id
                    }) do
               broadcast({:regime_check, status})
+
+              if status == "switched",
+                do: safely("switched alert", fn -> Alerts.switched(check, opts) end)
+
               {:ok, check}
             end
         end

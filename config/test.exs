@@ -60,5 +60,8 @@ config :trading_portfolio, :sources,
 config :trading_portfolio, :hub_node, :trading_hub@localhost
 config :trading_portfolio, :hub_link, false
 
+# Never send phone alerts from the test suite.
+config :trading_portfolio, :alerts_enabled, false
+
 # No queues or cron in tests; jobs are run by hand with Oban.Testing.
 config :trading_portfolio, Oban, testing: :manual

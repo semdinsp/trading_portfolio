@@ -66,7 +66,8 @@ defmodule TradingPortfolioWeb.MCPIntegrationTest do
     tools =
       mcp(raw, %{"jsonrpc" => "2.0", "id" => 9, "method" => "tools/list"}, session).resp_body
 
-    for t <- ~w(get_rules get_source_health get_plan get_capital_plan), do: assert(tools =~ t)
+    for t <- ~w(get_rules get_source_health get_plan get_capital_plan get_track_record),
+        do: assert(tools =~ t)
 
     assert call(raw, session, "get_rules") =~ "2026-12-21.3"
     assert call(raw, session, "get_source_health") =~ "no snapshot yet"
@@ -130,5 +131,14 @@ defmodule TradingPortfolioWeb.MCPIntegrationTest do
     assert body =~ "presets"
     assert body =~ "now_to_target"
     assert body =~ "simulated from past results"
+  end
+
+  test "get_track_record reports the verdict, unproven with nothing measured" do
+    raw = token()
+    body = call(raw, open_session(raw), "get_track_record")
+
+    assert body =~ "unproven"
+    assert body =~ "0 of 20 sessions"
+    assert body =~ "same dollars at risk"
   end
 end

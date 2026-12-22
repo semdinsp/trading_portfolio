@@ -34,6 +34,16 @@ config :trading_portfolio, TradingPortfolioWeb.Endpoint,
 # trading_options_sim; api:read for trading_pairs). trading_system, trading_pairs and trading_risk
 # are reached through an SSH tunnel to the old Mac mini, so their URLs are
 # localhost ports too.
+# Telegram credentials for TradingPortfolio.Alerts (from .env in dev), the
+# same variables as the other trading apps. Without them a send is skipped
+# with a logged warning. Never read in test: a shell that sourced .env would
+# otherwise send real alerts from the test suite.
+if config_env() != :test do
+  config :notifier,
+    telegram_bot_token: System.get_env("TELEGRAM_BOT_TOKEN"),
+    telegram_chat_id: System.get_env("TELEGRAM_CHAT_ID")
+end
+
 if config_env() != :test do
   defaults = Application.get_env(:trading_portfolio, :sources, [])
 
