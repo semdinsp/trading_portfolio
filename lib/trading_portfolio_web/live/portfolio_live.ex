@@ -25,10 +25,14 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   }
   @snapshot_stale_hours 24
   @morning_run_by ~T[08:50:00]
+  @reload_every_ms 60_000
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: Schedule.subscribe()
+    if connected?(socket) do
+      Schedule.subscribe()
+      :timer.send_interval(@reload_every_ms, :tick)
+    end
 
     {:ok,
      socket
@@ -48,15 +52,19 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   @impl true
   def handle_info({:portfolio_updated, _what}, socket), do: {:noreply, load(socket)}
 
+  # Re-read every minute so an open page notices a missed run, a new day,
+  # or a regime check, even if no broadcast arrives.
+  def handle_info(:tick, socket), do: {:noreply, load(socket)}
+
   @impl true
-  def handle_event("live_fills", %{"value" => v}, socket) when v in ~w(all real),
+  def handle_event("live_fills", %{"choice" => v}, socket) when v in ~w(all real),
     do: {:noreply, socket |> assign(live_fills: String.to_existing_atom(v)) |> recompute()}
 
-  def handle_event("levels", %{"value" => v}, socket) when v in ~w(strong exploratory),
+  def handle_event("levels", %{"choice" => v}, socket) when v in ~w(strong exploratory),
     do: {:noreply, socket |> assign(levels: String.to_existing_atom(v)) |> recompute()}
 
-  def handle_event("view_regime", %{"value" => v}, socket) do
-    view = if v in Plan.labels(), do: v
+  def handle_event("view_regime", params, socket) do
+    view = if params["label"] in Plan.labels(), do: params["label"]
     {:noreply, socket |> assign(view_regime: view) |> recompute()}
   end
 
@@ -69,7 +77,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
     {:noreply, recompute(socket)}
   end
 
-  def handle_event("preset", %{"capital" => c}, socket) do
+  def handle_event("preset", %{"capital" => c}, socket) when is_binary(c) do
     case positive(c) do
       nil -> {:noreply, socket}
       v -> {:noreply, socket |> assign(compare_capital: v) |> recompute()}
@@ -83,14 +91,19 @@ defmodule TradingPortfolioWeb.PortfolioLive do
      |> recompute()}
   end
 
-  def handle_event("limits", %{"limits" => form}, socket) do
+  def handle_event("limits", %{"limits" => form}, socket) when is_map(form) do
     {:noreply,
-     socket |> assign(limit_form: form, limit_overrides: parse_limits(form)) |> recompute()}
+     socket
+     |> assign(limit_form: clean_limit_form(form), limit_overrides: parse_limits(form))
+     |> recompute()}
   end
 
   def handle_event("reset_limits", _, socket) do
     {:noreply, socket |> assign(limit_form: %{}, limit_overrides: nil) |> recompute()}
   end
+
+  # Anything else (an unknown value, an odd shape) changes nothing.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   # --- loading --------------------------------------------------------
 
@@ -201,7 +214,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
             "trading_signal evaluated #{l}#{evaluated(check)}, so its alternative is now the plan"}}
 
       %{status: "unconfirmed"} ->
-        {run.regime_label,
+        {check.morning_label || run.regime_label,
          {:warning,
           "unconfirmed: trading_signal had not evaluated today's label by 09:45. " <>
             "Read the alternatives as well"}}
@@ -247,7 +260,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   # --- form parsing ---------------------------------------------------
 
-  defp positive(nil), do: nil
+  defp positive(s) when not is_binary(s), do: nil
 
   defp positive(s) when is_binary(s) do
     case Float.parse(String.replace(s, ~r/[,$\s]/, "")) do
@@ -259,6 +272,26 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   defp maybe_assign(socket, _key, nil), do: socket
   defp maybe_assign(socket, key, v), do: assign(socket, key, v)
 
+  # Keep only string values in the shape the form renders, so an odd
+  # payload can't break the page on the next render.
+  defp clean_limit_form(form) do
+    top =
+      for k <- ~w(risk_per_trade max_open_risk max_gross_notional),
+          is_binary(form[k]),
+          into: %{},
+          do: {k, form[k]}
+
+    buckets =
+      for {name, b} <- (is_map(form["buckets"]) && form["buckets"]) || %{},
+          is_binary(name) and is_map(b),
+          into: %{} do
+        {name,
+         for(k <- ~w(max_open_risk max_gross_notional), is_binary(b[k]), into: %{}, do: {k, b[k]})}
+      end
+
+    Map.put(top, "buckets", buckets)
+  end
+
   # Percent strings -> fractions; blank keeps trading_live's value.
   defp parse_limits(form) do
     p = fn s -> with v when is_number(v) <- positive(s), do: v / 100.0 end
@@ -268,13 +301,15 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       max_open_risk: p.(form["max_open_risk"]),
       max_gross_notional: p.(form["max_gross_notional"]),
       buckets:
-        Map.new(form["buckets"] || %{}, fn {name, b} ->
+        for {name, b} <- (is_map(form["buckets"]) && form["buckets"]) || %{},
+            is_map(b),
+            into: %{} do
           {name,
            %{
              max_open_risk: p.(b["max_open_risk"]),
              max_gross_notional: p.(b["max_gross_notional"])
            }}
-        end)
+        end
     }
   end
 
@@ -390,7 +425,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
               <button
                 type="button"
                 phx-click="view_regime"
-                phx-value-value=""
+                phx-value-label=""
                 class="ml-2 underline"
               >
                 Back to today's plan
@@ -629,7 +664,6 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                       <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
                         <tr class="border-b border-base-300">
                           <th class="text-left py-1 pr-3">Strategy</th>
-                          <th class="text-left py-1 pr-3">E(R), own unit</th>
                           <th class="text-left py-1 pr-3">
                             Now · <span class="font-data">{usd(@now_view.capital)}</span>
                           </th>
@@ -656,11 +690,10 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                                 exploratory={@levels == :exploratory}
                               />
                             </div>
-                          </td>
-                          <td class="py-2 pr-3 font-data">
-                            {r(row.profile.shrunk_r)}
-                            <div class="text-[10px] text-base-content/40">
-                              {unit(row.profile.r_unit)}
+                            <%!-- E(R) stays in its own app's unit and its own row: R is never
+                                 put in a column that mixes apps (DESIGN.md). --%>
+                            <div class="font-data text-[11px] text-base-content/60 mt-1">
+                              E(R) {r(row.profile.shrunk_r)} {unit(row.profile.r_unit)}
                             </div>
                           </td>
                           <td class="py-2 pr-3"><.capital_cell cell={row.now} /></td>
@@ -904,7 +937,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                       <button
                         type="button"
                         phx-click="view_regime"
-                        phx-value-value={if alt.primary?, do: "", else: alt.label}
+                        phx-value-label={if alt.primary?, do: "", else: alt.label}
                         class="font-data text-[11px] text-base-content/60 hover:text-primary underline whitespace-nowrap"
                       >
                         view plan

@@ -49,6 +49,26 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     refute html =~ ~r/>\s*(Activate|Pause|Promote|Resize)\s*</
   end
 
+  test "click values never use phx-value-value, which a button's own value overwrites",
+       %{conn: conn} do
+    # In the browser, LiveView sends a <button>'s (empty) `value` as "value",
+    # replacing phx-value-value; LiveViewTest doesn't, so check the markup.
+    snapshot(good_sources())
+    {:ok, _view, html} = live(conn, ~p"/")
+    refute html =~ "phx-value-value"
+    assert html =~ ~s(phx-value-choice="exploratory")
+    assert html =~ ~s(phx-value-label="calm|up")
+  end
+
+  test "unexpected event params change nothing", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+    assert render_click(view, "levels", %{"value" => ""}) =~ "Strong only"
+    assert render_click(view, "live_fills", %{}) =~ "All fills"
+    assert render_click(view, "preset", %{"capital" => %{"x" => 1}}) =~ "Capital view"
+    assert render_change(view, "limits", %{"limits" => %{"buckets" => "x"}}) =~ "Capital view"
+  end
+
   test "a down source is named at the top with what is missing", %{conn: conn} do
     snapshot(good_sources() |> Map.put(:trading_risk, {:error, "connection refused"}))
     {:ok, view, _html} = live(conn, ~p"/")

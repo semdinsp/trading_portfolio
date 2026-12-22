@@ -169,7 +169,11 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
     """
   end
 
-  @doc "A two-or-more state segmented control (hard edges, active in primary)."
+  @doc """
+  A two-or-more state segmented control (hard edges, active in primary).
+  The click sends `%{"choice" => value}`: never `phx-value-value`, which a
+  button's own (empty) `value` overwrites in the browser.
+  """
   attr :event, :string, required: true
   attr :value, :any, required: true
   attr :options, :list, required: true, doc: "[{value, label}]"
@@ -182,7 +186,7 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
         :for={{v, label} <- @options}
         type="button"
         phx-click={@event}
-        phx-value-value={v}
+        phx-value-choice={v}
         class={[
           "px-2 py-0.5 uppercase tracking-wide border-r last:border-r-0 border-base-content/20",
           if(to_string(v) == to_string(@value),
