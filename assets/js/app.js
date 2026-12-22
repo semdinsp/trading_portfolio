@@ -34,6 +34,24 @@ const liveSocket = new LiveSocket("/live", Socket, {
 
 // Show progress bar on live navigation and form submits
 topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
+// Copy-to-clipboard for version_ids (PortfolioComponents.copy_id/1): the id
+// comes from data-copy, never interpolated into script. Copies only; the
+// icon turns into a check for a moment once the clipboard write succeeds.
+document.addEventListener("click", e => {
+  const button = e.target.closest("[data-copy]")
+  if (!button) return
+  navigator.clipboard.writeText(button.dataset.copy).then(() => {
+    const idle = button.querySelector("[data-copy-idle]")
+    const done = button.querySelector("[data-copy-done]")
+    idle?.classList.add("hidden")
+    done?.classList.remove("hidden")
+    setTimeout(() => {
+      idle?.classList.remove("hidden")
+      done?.classList.add("hidden")
+    }, 1200)
+  })
+})
+
 window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
 window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
 

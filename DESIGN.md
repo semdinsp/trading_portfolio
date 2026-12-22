@@ -76,6 +76,10 @@ as a muted `—`, never as an empty cell.
   no column of R values mixes apps. Cross-app ranking is in dollars only.
 - Every strategy row shows its **full `version_id`** (`font-data`,
   `text-[11px]`, selectable, not truncated) and its source app.
+  Every displayed version_id has a copy button beside it
+  (`PortfolioComponents.copy_id/1`): Heroicons `document-duplicate`,
+  briefly a green `check` once copied. It copies to the clipboard only;
+  promoting happens in the source app, never from here.
 
 ### Page order
 

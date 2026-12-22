@@ -87,6 +87,21 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert render_component(&PC.signed/1, value: -8.12, format: :usd2) =~ "-$8.12"
   end
 
+  test "every version_id has a copy button that only copies", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, html} = live(conn, ~p"/")
+
+    for id <- [@id, @neg] do
+      assert view |> element("#live-#{id} button[data-copy='#{id}']") |> has_element?()
+    end
+
+    assert html =~ "hero-document-duplicate"
+    # Client-side only: no server event, and the id is never put in script.
+    refute html =~ ~r/data-copy="[^"]*"[^>]*phx-click/
+    refute html =~ "onclick"
+    refute html =~ "navigator.clipboard"
+  end
+
   test "a down source is named at the top with what is missing", %{conn: conn} do
     snapshot(good_sources() |> Map.put(:trading_risk, {:error, "connection refused"}))
     {:ok, view, _html} = live(conn, ~p"/")
