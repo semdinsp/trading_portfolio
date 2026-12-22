@@ -56,5 +56,9 @@ config :trading_portfolio, :sources,
   trading_signal: [mcp_url: "http://signal.test/mcp", mcp_token: "t"],
   trading_risk: [mcp_url: "http://risk.test/mcp", mcp_token: "t"]
 
+# Tests aren't distributed: never try to join a hub.
+config :trading_portfolio, :hub_node, :trading_hub@localhost
+config :trading_portfolio, :hub_link, false
+
 # No queues or cron in tests; jobs are run by hand with Oban.Testing.
 config :trading_portfolio, Oban, testing: :manual

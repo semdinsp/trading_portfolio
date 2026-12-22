@@ -14,7 +14,13 @@ config :trading_portfolio,
 # Shared /status and /status/metrics (the app_status library).
 config :app_status,
   app_name: :trading_portfolio,
-  endpoint: TradingPortfolioWeb.Endpoint
+  endpoint: TradingPortfolioWeb.Endpoint,
+  extension: TradingPortfolio.StatusExtension
+
+# trading_hub's node, joined after boot by TradingPortfolio.HubLink. Same
+# machine (m6-mini) and the shared ~/.erlang.cookie. HUB_NODE overrides it
+# (runtime.exs), like trading_risk's :hub_node.
+config :trading_portfolio, :hub_node, :"trading_hub@m6-mini.local"
 
 # Configure the endpoint
 config :trading_portfolio, TradingPortfolioWeb.Endpoint,

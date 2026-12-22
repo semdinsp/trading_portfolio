@@ -13,10 +13,18 @@ the gaps, and `DESIGN.md` for the UI.
 
 ## Run
 
+Runs on **m6-mini**, alongside trading_hub (`trading_hub@m6-mini.local`).
+
 ```bash
 mix setup
-iex --name trading_portfolio@Scotts-Mac-mini.local -S mix phx.server   # :4011
+iex --name trading_portfolio@m6-mini.local -S mix phx.server   # :4011
 ```
+
+The `--name` is required: without it the node isn't distributed and can't
+join the cluster. After boot, `TradingPortfolio.HubLink` connects to the hub
+(`:hub_node`, override with `HUB_NODE`) and retries until it can; `/status`
+reports `node_alive`, `hub_node` and `hub_connected`. Check with
+`epmd -names` (should list `trading_portfolio`).
 
 The plan page is at http://localhost:4011/ (rules at `/rules`).
 
