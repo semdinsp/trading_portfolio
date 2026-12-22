@@ -108,9 +108,10 @@ defmodule Mix.Tasks.Portfolio.Capital do
       t = v.totals
 
       info(
-        "  totals: used $#{t.capital_used}  idle $#{t.idle_capital}  open risk $#{t.peak_open_risk}  " <>
-          "$/session #{t.expected_per_session} [lower #{t.lower_per_session}]  " <>
-          "worst session #{t.worst_session}  worst 5 #{inspect(t.worst_5_sessions)}"
+        "  totals: used $#{fmt(t.capital_used)}  idle $#{fmt(t.idle_capital)}  " <>
+          "open risk $#{fmt(t.peak_open_risk)}  $/session #{fmt(t.expected_per_session)} " <>
+          "[lower #{fmt(t.lower_per_session)}]  worst session #{fmt(t.worst_session)}  " <>
+          "worst 5 [#{Enum.map_join(t.worst_5_sessions, ", ", &fmt/1)}]"
       )
 
       for d <- v.did_not_fit,
