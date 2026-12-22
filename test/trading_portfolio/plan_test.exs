@@ -251,6 +251,18 @@ defmodule TradingPortfolio.PlanTest do
     assert json.combined.diverging
   end
 
+  test "a last-session label is used, with a warning saying so" do
+    srcs =
+      sources([], [])
+      |> Map.put(
+        :trading_signal,
+        {:ok, %{label: @regime, session_date: ~D[2026-12-19], source: :last_session}}
+      )
+
+    plan = Plan.build(srcs, @regime, now: ~U[2026-12-22 03:00:00Z])
+    assert Enum.any?(plan.warnings, &(&1 =~ "last recorded session's label from 2026-12-19"))
+  end
+
   test "there is a plan for every label" do
     alts = Plan.alternatives(sources([], []))
     assert map_size(alts) == 9

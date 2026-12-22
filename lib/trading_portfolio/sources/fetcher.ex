@@ -112,16 +112,29 @@ defmodule TradingPortfolio.Sources.Fetcher do
     end
   end
 
+  # The live label is nil until trading_signal has evaluated one (after
+  # hours, after a restart); fall back to the last recorded session's.
   defp do_fetch(:trading_signal) do
-    with {:ok, raw} <- McpClient.call(:trading_signal, "get_current_regime"),
-         {:ok, regime} <- Normalize.current_regime(raw) do
-      {:ok, regime}
+    with {:ok, raw} <- McpClient.call(:trading_signal, "get_current_regime") do
+      case Normalize.current_regime(raw) do
+        {:ok, regime} -> {:ok, regime}
+        {:error, _} -> last_session_regime()
+      end
     end
   end
 
   defp do_fetch(:trading_risk) do
     with {:ok, raw} <- McpClient.call(:trading_risk, "get_pnl_now") do
       Normalize.net_liquidation(raw)
+    end
+  end
+
+  defp last_session_regime do
+    today = Date.utc_today()
+    args = %{from: Date.to_iso8601(Date.add(today, -14)), to: Date.to_iso8601(today)}
+
+    with {:ok, body} <- McpClient.call(:trading_signal, "list_regime_sessions", args) do
+      Normalize.last_session_regime(body)
     end
   end
 

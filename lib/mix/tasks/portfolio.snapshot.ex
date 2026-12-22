@@ -35,6 +35,8 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
         )
 
     Mix.Task.run("app.start")
+    # Per-query SQL debug logs bury the report (snapshot terms are binaries).
+    Logger.configure(level: :info)
 
     sources = Fetcher.fetch_all()
     {:ok, run} = Snapshots.record(sources, "manual")
