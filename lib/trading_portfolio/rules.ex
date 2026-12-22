@@ -1,0 +1,74 @@
+defmodule TradingPortfolio.Rules do
+  @moduledoc """
+  The eligibility rules, fixed in code and versioned. Every stored
+  suggestion carries `version/0` and `fingerprint/0`, so a plan can always
+  be traced to the exact thresholds that produced it.
+
+  Changing any value in `params/0` changes `fingerprint/0`;
+  `TradingPortfolio.RulesTest` pins the fingerprint, so a threshold edit
+  without a version bump fails the build. Never relax a rule to fill the
+  page: "no changes" and "nothing fits" are normal answers.
+  """
+
+  @version "2026-12-21.1"
+
+  @params %{
+    # A cell (version x entry regime) needs both before it can be anything
+    # other than Thin.
+    min_closes: 20,
+    min_sessions: 10,
+    # Shrink each regime mean toward the version's overall session mean as
+    # if the overall mean were worth this many sessions.
+    shrink_prior_sessions: 10,
+    # lcb95_adjusted: one-sided bound at alpha, Bonferroni-corrected over
+    # the record's labelled regimes that meet the floor (trading_system's
+    # regime_edge definition, so paper and live figures are one statistic).
+    lcb_alpha: 0.05,
+    lcb_correction: :bonferroni_over_regimes,
+    # "Turns negative without its best N sessions" fragility flag.
+    fragility_drop_best: 3,
+    # Paper stages that may be screened at all. Discovery never is.
+    paper_stages: [:quarantine, :promoted],
+    # A source and trading_live disagreeing on sign, each with at least
+    # this many closes in the regime, caps the version at Thin.
+    sign_conflict_min_closes: 20
+  }
+
+  @doc "The rules version stored with every suggestion."
+  def version, do: @version
+
+  @doc "Every threshold, as a map."
+  def params, do: @params
+
+  @doc "Fetch one threshold."
+  def get(key), do: Map.fetch!(@params, key)
+
+  @doc """
+  SHA-256 (hex, first 16 chars) of the parameters. Stored beside
+  `version/0` so an edited-but-unbumped rule set is detectable.
+  """
+  def fingerprint do
+    :crypto.hash(:sha256, :erlang.term_to_binary(@params |> Enum.sort()))
+    |> Base.encode16(case: :lower)
+    |> binary_part(0, 16)
+  end
+
+  @doc """
+  The suggestion for a cell, from where the version runs and its evidence
+  level. `nil` means "no suggestion, not listed".
+
+      | | Strong | Leaning | Thin | Negative |
+      | Live now | keep | keep | (none) | consider pausing |
+      | On paper | candidate | watch | (not listed) | (not listed) |
+  """
+  @spec action(:live | :paper, :strong | :leaning | :thin | :negative) ::
+          :keep | :consider_pausing | :candidate | :watch | nil
+  def action(:live, :strong), do: :keep
+  def action(:live, :leaning), do: :keep
+  def action(:live, :thin), do: nil
+  def action(:live, :negative), do: :consider_pausing
+  def action(:paper, :strong), do: :candidate
+  def action(:paper, :leaning), do: :watch
+  def action(:paper, :thin), do: nil
+  def action(:paper, :negative), do: nil
+end
