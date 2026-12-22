@@ -20,6 +20,16 @@ iex --name trading_portfolio@Scotts-Mac-mini.local -S mix phx.server   # :4011
 
 The plan page is at http://localhost:4011/ (rules at `/rules`).
 
+If the page renders unstyled (Times font, white background),
+`/assets/css/app.css` was never built: macOS kills the Tailwind 4.3.0
+binary because its downloaded signature is invalid (`mix tailwind` exits
+137). Re-sign it locally, as trading_micro's copy is, then rebuild:
+
+```bash
+codesign --force --sign - _build/tailwind-macos-arm64-4.3.0
+mix tailwind trading_portfolio
+```
+
 ## Schedule
 
 Oban cron, America/New_York, trading days only (weekends and NYSE holidays
