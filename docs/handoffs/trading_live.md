@@ -20,8 +20,10 @@ workarounds. Please don't change existing fields; bump
    consumer a join that breaks when the opening fill is on another page.
 3. **`list_strategies` and `get_allocation_state`: include `source_app`**
    (`LiveStrategy.source_app`) and an `active` boolean
-   (`is_nil(settings.deactivated_at)`). Today `source_app` is only
-   available from `get_expectancy_by_regime_all`.
+   (`is_nil(settings.deactivated_at)`). Today both are only available from
+   `get_expectancy_by_regime_all` rows, so a strategy without rows has
+   unknown activity, and `live` stays true after a deactivation (a
+   drawdown kill included), which reads as still running.
 
 Optional: a `since` (date) argument on `list_trades`, so a daily reader
 doesn't re-page full history within the 5 s tool budget.

@@ -1,15 +1,16 @@
 defmodule TradingPortfolio.ApiTokens.ApiToken do
   @moduledoc """
-  A scoped, revocable Bearer token shared by the two machine surfaces —
-  the JSON API (`/api/v1`, `TradingPortfolioWeb.ApiAuthPlug`) and the MCP
-  server (`/mcp`, `TradingPortfolio.MCP.TokenValidator`). Same convention as
+  A scoped, revocable Bearer token for the MCP server (`/mcp`,
+  `TradingPortfolio.MCP.TokenValidator`), and later a JSON API (not built
+  yet). Same convention as
   `trading_live`'s `ApiToken`: 32 random bytes, URL-safe base64, shown
   once at creation; only the SHA-256 hash is stored.
 
   A token isn't "an API token" or "an MCP token" by type, only by the
   scopes it carries:
 
-    * `api:read` — the JSON API (GET only)
+    * `api:read` — reserved for the planned JSON API (GET only); unlocks
+      nothing today
     * `mcp:read` — the MCP server's tools (all of them read)
 
   There is deliberately **no write scope**: this app is advisory and has
@@ -64,6 +65,11 @@ defmodule TradingPortfolio.ApiTokens.ApiToken do
     |> validate_subset(:scopes, @scopes)
     |> validate_some_scope()
     |> unique_constraint(:token_hash)
+    |> then(fn cs ->
+      if attrs["invalid_expiry"],
+        do: add_error(cs, :expires_at, "expiry must be a whole number of days above 0"),
+        else: cs
+    end)
   end
 
   # Not validate_length: an empty list equals the schema default, so it

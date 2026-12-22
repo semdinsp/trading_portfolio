@@ -80,3 +80,19 @@ check until the gaps are closed (handoff prompts in `docs/handoffs/`).
 9. **No paper app exposes `source_version_id` lineage** in its version
    JSON. The join to trading_live runs only one way: trading_live's
    `source_version_id` → the paper app's version id.
+10. **Backfilled regime labels.** trading_system (`StrategyRun`, before
+    2026-09-06) and trading_live (`LiveFill`, via `mix
+    backfill_fill_regime`) stamped old entries with the session's
+    end-of-day label, marked `regime_source: "backfilled"`.
+    trading_live's `list_trades` exposes `regime_source`, so only `"live"`
+    labels are used. trading_system's `regime_edge` mixes both, so any
+    report whose window starts before 2026-09-06 is capped at Thin (rule
+    `entry_labels_live_from`, rules v2026-12-21.2) until trading_system can
+    filter (handoff).
+11. **trading_live `list_strategies.live` stays true after deactivation**
+    (drawdown kill included). `active` is read from
+    `get_expectancy_by_regime_all` rows; a strategy with no rows has
+    unknown activity and gets no suggestion.
+12. **Paged lists.** trading_options_sim clamps `limit` to 100 and both it
+    and trading_system return `total_count`: versions are paged by
+    `offset`, and a missing `total_count` or a page cap fails the source.

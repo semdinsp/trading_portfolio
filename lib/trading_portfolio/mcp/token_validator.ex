@@ -2,7 +2,7 @@ defmodule TradingPortfolio.MCP.TokenValidator do
   @moduledoc """
   Adapts `TradingPortfolio.ApiTokens.verify/1` to
   `Anubis.Server.Authorization.Validator`, so the MCP server accepts the
-  same tokens the `/settings` page manages (same as `trading_live`'s
+  tokens `mix portfolio.token` creates (same pattern as `trading_live`'s
   `MCP.TokenValidator`).
 
   `"aud"` is set to the configured resource only because Anubis rejects a

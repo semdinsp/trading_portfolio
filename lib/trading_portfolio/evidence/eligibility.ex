@@ -66,6 +66,7 @@ defmodule TradingPortfolio.Evidence.Eligibility do
       :mean_without_best,
       :level,
       fragile?: false,
+      sign_conflict?: false,
       reasons: []
     ]
 
@@ -93,7 +94,12 @@ defmodule TradingPortfolio.Evidence.Eligibility do
       c -> raise ArgumentError, "mixed records: #{app}/#{vid} with #{c.app}/#{c.version_id}"
     end)
 
-    closes = Enum.reject(closes, & &1.churn?)
+    closes |> Enum.reject(& &1.churn?) |> evaluate_closes()
+  end
+
+  defp evaluate_closes([]), do: %{}
+
+  defp evaluate_closes(closes) do
     overall = session_values(closes)
     overall_mean = mean(Map.values(overall))
     labelled = closes |> Enum.reject(&(&1.entry_regime in @uncategorized))
@@ -167,7 +173,7 @@ defmodule TradingPortfolio.Evidence.Eligibility do
         mean_without_best: :unknown
       }
 
-      {b.regime, classify(cell)}
+      {b.regime, cell |> classify() |> cap_backfilled(report)}
     end)
   end
 
@@ -175,6 +181,31 @@ defmodule TradingPortfolio.Evidence.Eligibility do
     raise ArgumentError,
           "regime report labelled by #{inspect(other)}; only entry-labelled evidence is accepted"
   end
+
+  # Entry buckets that include backfilled (end-of-session) labels are not
+  # entry evidence; see the :entry_labels_live_from rule.
+  defp cap_backfilled(cell, report) do
+    with %Date{} = cutoff <- Map.get(Rules.get(:entry_labels_live_from), report.app),
+         %Date{} = start <- window_start(report),
+         :lt <- Date.compare(start, cutoff) do
+      cap_thin(
+        cell,
+        "window starts #{start}; #{report.app} labels before #{cutoff} were backfilled " <>
+          "from the session's end-of-day label, not observed at entry"
+      )
+    else
+      _ -> cell
+    end
+  end
+
+  defp window_start(%{window: %{"start" => start}}) when is_binary(start) do
+    case Date.from_iso8601(start) do
+      {:ok, date} -> date
+      _ -> nil
+    end
+  end
+
+  defp window_start(_), do: nil
 
   @doc """
   The cell for one regime, or a Thin placeholder when the record has no
@@ -221,8 +252,8 @@ defmodule TradingPortfolio.Evidence.Eligibility do
                "#{Rules.get(:min_closes)} and #{Rules.get(:min_sessions)}"
            ]}
 
-        is_nil(shrunk) ->
-          {:thin, ["no mean available"]}
+        not is_number(cell.regime_mean) or is_nil(shrunk) ->
+          {:thin, ["no regime mean available"]}
 
         is_number(cell.lcb95_adjusted) and cell.lcb95_adjusted > 0 and shrunk > 0 ->
           {:strong, []}
@@ -274,7 +305,8 @@ defmodule TradingPortfolio.Evidence.Eligibility do
         "#{paper.app} and #{live.app} disagree on sign in #{paper.regime} " <>
           "(#{paper.closes} and #{live.closes} closes)"
 
-      {cap_thin(paper, why), cap_thin(live, why)}
+      {%{cap_thin(paper, why) | sign_conflict?: true},
+       %{cap_thin(live, why) | sign_conflict?: true}}
     else
       {paper, live}
     end
@@ -307,8 +339,11 @@ defmodule TradingPortfolio.Evidence.Eligibility do
   # --- statistics -----------------------------------------------------
 
   @doc false
-  def meets_floor?(closes, sessions),
+  # Missing counts never pass: in Elixir `nil >= 20` is true.
+  def meets_floor?(closes, sessions) when is_integer(closes) and is_integer(sessions),
     do: closes >= Rules.get(:min_closes) and sessions >= Rules.get(:min_sessions)
+
+  def meets_floor?(_closes, _sessions), do: false
 
   @doc false
   def session_values(closes) do

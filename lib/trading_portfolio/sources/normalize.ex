@@ -152,10 +152,16 @@ defmodule TradingPortfolio.Sources.Normalize do
     do: live_strategies(rows, regime_rows)
 
   def live_strategies(rows, regime_rows) when is_list(rows) do
-    source_app =
+    regime_rows = List.wrap(regime_rows)
+    source_app = Map.new(regime_rows, fn r -> {r["strategy_id"], r["source_app"]} end)
+
+    # `list_strategies.live` stays true after a deactivation (drawdown kill
+    # included); `active` comes only on the regime rows. A strategy with no
+    # rows yet has unknown activity (nil), never assumed active.
+    active =
       regime_rows
-      |> List.wrap()
-      |> Map.new(fn r -> {r["strategy_id"], r["source_app"]} end)
+      |> Enum.filter(&is_boolean(&1["active"]))
+      |> Map.new(fn r -> {r["strategy_id"], r["active"]} end)
 
     Enum.map(rows, fn r ->
       %{
@@ -164,7 +170,8 @@ defmodule TradingPortfolio.Sources.Normalize do
         name: r["title"],
         source_version_id: r["source_version_id"],
         source_app: source_app |> Map.get(r["id"]) |> app_atom(),
-        live?: r["live"] == true,
+        active: Map.get(active, r["id"]),
+        live?: r["live"] == true and Map.get(active, r["id"]) != false,
         direction: r["direction"],
         asset_class: r["asset_class"],
         symbols: r["symbols"] || []
@@ -182,8 +189,10 @@ defmodule TradingPortfolio.Sources.Normalize do
 
   Each closing fill is joined to its opening fill via `entry_fill_id`:
   the entry regime, dollars at risk and entry price live on the opening
-  fill only. A close whose opening fill is missing keeps `entry_regime:
-  nil` and counts toward the overall mean only. Churn is not exposed by
+  fill only. A close whose opening fill is missing, or whose label was
+  backfilled rather than observed at entry (`regime_source` other than
+  `"live"`), keeps `entry_regime: nil` and counts toward the overall mean
+  only. Churn is not exposed by
   `list_trades` (a known gap), so `churn?` is false here.
   """
   @spec live_closes(map(), [map()]) :: [Close.t()]
@@ -202,7 +211,10 @@ defmodule TradingPortfolio.Sources.Normalize do
         source_version_id: strategy[:source_version_id],
         trade_id: exit["fill_id"],
         session_date: session_date(entered_at),
-        entry_regime: entry["regime_label"],
+        # Only a label observed at entry counts. A "backfilled" label was
+        # copied from the session's end-of-day label (mix
+        # backfill_fill_regime in trading_live).
+        entry_regime: if(entry["regime_source"] == "live", do: entry["regime_label"]),
         r: num(exit["r_multiple_net"]),
         r_unit: :stop_distance,
         pnl_net: num(exit["realized_pnl_net"]),
@@ -217,7 +229,7 @@ defmodule TradingPortfolio.Sources.Normalize do
         risk_dollars: num(entry["risk_at_entry"]) || num(exit["risk_at_entry"])
       }
     end)
-    |> Enum.reject(&is_nil(&1.session_date))
+    |> Enum.reject(&(is_nil(&1.session_date) or is_nil(&1.r)))
   end
 
   defp side("long", _), do: :long
@@ -233,7 +245,7 @@ defmodule TradingPortfolio.Sources.Normalize do
   """
   def current_regime(%{"not_started" => true}), do: {:error, "regime signal not started"}
 
-  def current_regime(%{"label" => label} = r) do
+  def current_regime(%{"label" => label} = r) when is_binary(label) and label != "" do
     {:ok,
      %{
        label: label,
@@ -243,6 +255,7 @@ defmodule TradingPortfolio.Sources.Normalize do
      }}
   end
 
+  def current_regime(%{"label" => _}), do: {:error, "trading_signal returned no regime label"}
   def current_regime(_), do: {:error, "unexpected get_current_regime shape"}
 
   @doc """

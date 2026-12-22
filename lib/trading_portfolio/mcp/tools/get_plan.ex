@@ -8,6 +8,8 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
   use Anubis.Server.Component, type: :tool, scopes: ["mcp:read"]
 
   alias TradingPortfolio.MCP.Tool
+
+  @stale_snapshot_hours 24
   alias TradingPortfolio.{Plan, PlanJSON, Snapshots}
 
   schema do
@@ -29,7 +31,19 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
 
             regime ->
               plan = run |> Snapshots.sources() |> Plan.build(regime, now: run.taken_at)
-              {:ok, Map.put(PlanJSON.render(plan), :snapshot_run_id, run.id)}
+              age_h = DateTime.diff(DateTime.utc_now(), run.taken_at, :hour)
+
+              json =
+                plan
+                |> PlanJSON.render()
+                |> Map.merge(%{snapshot_run_id: run.id, snapshot_taken_at: run.taken_at})
+                |> Map.update!(:warnings, fn w ->
+                  if age_h >= @stale_snapshot_hours,
+                    do: w ++ ["snapshot is #{age_h} hours old; take a new one before acting"],
+                    else: w
+                end)
+
+              {:ok, json}
           end
       end
     end)

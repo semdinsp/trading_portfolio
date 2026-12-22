@@ -16,7 +16,15 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
 
   @impl true
   def run(args) do
-    {opts, _, _} = OptionParser.parse(args, strict: [regime: :string, json: :boolean])
+    {opts, _} = OptionParser.parse!(args, strict: [regime: :string, json: :boolean])
+
+    # A typo would otherwise give an all-Thin plan that reads like "nothing fits".
+    if opts[:regime] && opts[:regime] not in Plan.labels(),
+      do:
+        Mix.raise(
+          "unknown --regime #{inspect(opts[:regime])}; one of #{Enum.join(Plan.labels(), ", ")}"
+        )
+
     Mix.Task.run("app.start")
 
     sources = Fetcher.fetch_all()
@@ -40,19 +48,25 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
       "snapshot #{run.id} at #{run.taken_at}  rules v#{plan.rules_version} (#{plan.rules_fingerprint})"
     )
 
-    info("regime #{plan.regime}   (#{plan.label})\n")
+    info("regime #{plan.regime} (session #{plan.regime_session_date || "?"})   (#{plan.label})\n")
+
+    for w <- plan.warnings, do: info("WARNING: " <> w)
+    if plan.warnings != [], do: info("")
 
     info("SOURCE HEALTH")
     for h <- plan.source_health, do: info("  #{pad(h.app, 22)} #{h.status} #{h.error || ""}")
 
     info("\nLIVE NOW")
 
-    for r <- plan.live_now do
+    if is_nil(plan.live_now), do: info("  (unknown: trading_live is down)")
+
+    for r <- plan.live_now || [] do
       info(
         "  #{pad(r.level, 9)} #{pad(r.action || "-", 17)} #{r.version_id}  #{r.name}  (src #{r.source_app}/#{r.source_version_id})"
       )
 
       for c <- [r.trading_live_record, r.source_record], c, do: info("      " <> cell(c))
+      for n <- r.notes, do: info("      note: " <> n)
     end
 
     info("\nPAPER CANDIDATES / WATCH")

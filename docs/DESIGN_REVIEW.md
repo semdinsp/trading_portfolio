@@ -75,6 +75,17 @@ capital view's overlap replay can't be computed yet (see
     SHA-256 fingerprint of the thresholds are stored with every snapshot.
     A test pins the fingerprint, so a threshold edit without a version bump
     fails the build.
+11. **Backfilled labels are not entry evidence** (from the pre-landing
+    review). Labels stamped after the fact from the session's end-of-day
+    label are the closing label in disguise. trading_live closes use only
+    `regime_source: "live"` labels; trading_system reports whose window
+    starts before 2026-09-06 are capped at Thin (rules v2026-12-21.2).
+12. **A missing source is never "no change".** A live strategy whose
+    paper source app is down gets no suggestion, with the reason. If
+    trading_live is down, live-now and changes are unknown (`null`) and a
+    warning says paper candidates may already be live. A stale regime
+    label (over 4 days before the snapshot) and a snapshot over 24 hours
+    old are flagged.
 
 ## Read-only, enforced three ways
 

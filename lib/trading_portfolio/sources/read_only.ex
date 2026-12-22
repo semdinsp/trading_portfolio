@@ -10,7 +10,8 @@ defmodule TradingPortfolio.Sources.ReadOnly do
   refuse anything not on it **before** any request is built.
 
   Tokens configured for this app must carry read scopes only
-  (`mcp:read`, `api:read`); see `config/runtime.exs`.
+  (`mcp:read`; `strategies:read` for trading_system and trading_options_sim,
+  `api:read` for trading_pairs); see `config/runtime.exs`.
 
   `TradingPortfolio.Sources.ReadOnlyTest` fails if a tool name here looks
   like a write, or if any client can issue a non-allowlisted call.
@@ -59,7 +60,11 @@ defmodule TradingPortfolio.Sources.ReadOnly do
   end
 
   defp match_path?([], []), do: true
-  defp match_path?([":" <> _ | p], [_ | s]), do: match_path?(p, s)
+  # An :id segment is an identifier only (UUIDs, integer ids, slugs), so a
+  # source-supplied id cannot add "..", "?" or "#" to the requested URL.
+  defp match_path?([":" <> _ | p], [id | s]),
+    do: Regex.match?(~r/\A[A-Za-z0-9_-]+\z/, id) and match_path?(p, s)
+
   defp match_path?([x | p], [x | s]), do: match_path?(p, s)
   defp match_path?(_, _), do: false
 

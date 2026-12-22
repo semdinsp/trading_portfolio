@@ -6,7 +6,7 @@ defmodule TradingPortfolio.MCP.CallGuard do
 
     * `run/2` — a time budget (`Task.async` + `yield`), so a slow query
       can't hang an agent session;
-    * `rate_limited?/2` — write tools are capped per token per minute.
+    * `rate_limited?/2` — every tool call is capped per token per minute.
 
   This process only owns the public ETS table for the rate-limit
   counters, so the table outlives any session process.

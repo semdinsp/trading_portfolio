@@ -110,6 +110,7 @@ defmodule TradingPortfolio.PlanTest do
       source_version_id: "p-live",
       source_app: :trading_system,
       live?: true,
+      active: true,
       closes: live_closes("L", 12, -0.4)
     }
 
@@ -137,6 +138,7 @@ defmodule TradingPortfolio.PlanTest do
       source_version_id: "p-live",
       source_app: :trading_system,
       live?: true,
+      active: true,
       closes: live_closes("L", 12, -0.4)
     }
 
@@ -147,6 +149,70 @@ defmodule TradingPortfolio.PlanTest do
       )
 
     assert [%{action: :consider_pausing}] = plan.changes
+  end
+
+  defp live_rec(id, closes, extra \\ %{}) do
+    Map.merge(
+      %{
+        app: :trading_live,
+        version_id: id,
+        name: id,
+        source_version_id: "p-live",
+        source_app: :trading_system,
+        live?: true,
+        active: true,
+        closes: closes
+      },
+      extra
+    )
+  end
+
+  test "a live strategy whose paper source is down gets no suggestion, with the reason" do
+    srcs =
+      sources([], [live_rec("L", live_closes("L", 12, 0.4))])
+      |> Map.put(:trading_system, {:error, "unreachable"})
+
+    [row] = Plan.build(srcs, @regime).live
+    assert row.action == nil
+    assert Enum.any?(row.notes, &(&1 =~ "trading_system down"))
+  end
+
+  test "trading_live down: live and changes are unknown, not empty, and a warning says so" do
+    srcs =
+      sources([paper("s", :quarantine, report("s", 40, 20, 0.5, 0.3))], [])
+      |> Map.put(:trading_live, {:error, "unreachable"})
+
+    plan = Plan.build(srcs, @regime)
+    assert plan.live == nil
+    assert plan.changes == nil
+    assert Enum.any?(plan.warnings, &(&1 =~ "trading_live is down"))
+  end
+
+  test "a paper version is capped if any one of its live copies disagrees on sign" do
+    agree = live_rec("L1", live_closes("L1", 12, 0.4), %{live?: false})
+    disagree = live_rec("L2", live_closes("L2", 12, -0.4), %{live?: false})
+
+    plan =
+      Plan.build(
+        sources([paper("p-live", :promoted, report("p-live", 40, 20, 0.5, 0.3))], [
+          agree,
+          disagree
+        ]),
+        @regime
+      )
+
+    assert plan.candidates == []
+    assert plan.not_listed == 1
+  end
+
+  test "a stale regime label is flagged" do
+    srcs =
+      sources([], [])
+      |> Map.put(:trading_signal, {:ok, %{label: @regime, session_date: ~D[2026-12-01]}})
+
+    plan = Plan.build(srcs, @regime, now: ~U[2026-12-21 14:00:00Z])
+    assert plan.regime_session_date == ~D[2026-12-01]
+    assert Enum.any?(plan.warnings, &(&1 =~ "may be stale"))
   end
 
   test "there is a plan for every label" do

@@ -51,7 +51,7 @@ defmodule TradingPortfolio.Evidence.Close do
           session_date: Date.t(),
           entry_regime: String.t(),
           r: float(),
-          r_unit: :stop_distance | :premium_at_risk,
+          r_unit: :stop_distance | :premium_at_risk | :stop_pct_of_gross,
           pnl_net: float() | nil,
           pnl_gross: float() | nil,
           entered_at: DateTime.t() | nil,

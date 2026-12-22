@@ -60,11 +60,7 @@ defmodule TradingPortfolio.Snapshots do
 
   @doc "The latest run with its per-source statuses (payloads not loaded)."
   def latest_run do
-    Run
-    |> order_by(desc: :taken_at)
-    |> limit(1)
-    |> Repo.one()
-    |> case do
+    case latest() do
       nil ->
         nil
 
@@ -84,8 +80,18 @@ defmodule TradingPortfolio.Snapshots do
   `%{app => {:ok, data} | {:error, reason}}`, ready for `Plan.build/3`.
   """
   def sources(%Run{id: id}) do
+    # :safe refuses atoms the VM hasn't seen; in interactive (dev) code
+    # loading the modules that define the stored structs and keys may not
+    # be loaded yet after a restart.
+    Enum.each(
+      [TradingPortfolio.Evidence.Close, TradingPortfolio.Sources.Normalize],
+      &Code.ensure_loaded!/1
+    )
+
     SourceSnapshot
     |> where(run_id: ^id)
+    # Only the term is decoded; skip the jsonb payload.
+    |> select([s], struct(s, [:app, :status, :error, :term]))
     |> Repo.all()
     |> Map.new(fn s ->
       app = String.to_existing_atom(s.app)

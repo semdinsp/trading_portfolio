@@ -26,19 +26,34 @@ defmodule TradingPortfolio.Sources.RestClient do
           params: params,
           headers: [{"authorization", "Bearer " <> cfg[:api_token]}],
           receive_timeout: Sources.timeout(),
-          retry: false
+          retry: false,
+          redirect: false
         ]
         |> Req.new()
         |> Req.merge(Application.get_env(:trading_portfolio, :sources_req_options, []))
         |> Req.request()
         |> case do
-          {:ok, %Req.Response{status: 200, body: body}} -> {:ok, body}
-          {:ok, %Req.Response{status: 401}} -> {:error, "unauthorized (401): check the token"}
-          {:ok, %Req.Response{status: 403}} -> {:error, "forbidden (403): token lacks api:read"}
-          {:ok, %Req.Response{status: 404}} -> {:error, :not_found}
-          {:ok, %Req.Response{status: status}} -> {:error, "HTTP #{status}"}
-          {:error, exception} -> {:error, "unreachable: #{Exception.message(exception)}"}
+          {:ok, %Req.Response{status: 200, body: body}} ->
+            {:ok, body}
+
+          {:ok, %Req.Response{status: 401}} ->
+            {:error, "unauthorized (401): check the token"}
+
+          {:ok, %Req.Response{status: 403}} ->
+            {:error, "forbidden (403): token lacks #{read_scope(app)}"}
+
+          {:ok, %Req.Response{status: 404}} ->
+            {:error, :not_found}
+
+          {:ok, %Req.Response{status: status}} ->
+            {:error, "HTTP #{status}"}
+
+          {:error, exception} ->
+            {:error, "unreachable: #{Exception.message(exception)}"}
         end
     end
   end
+
+  defp read_scope(:trading_pairs), do: "api:read"
+  defp read_scope(_app), do: "strategies:read"
 end

@@ -23,46 +23,62 @@ defmodule TradingPortfolio.Sources.McpClient do
 
   @spec call(atom(), String.t(), map()) :: {:ok, term()} | {:error, term()}
   def call(app, tool, args \\ %{}) do
-    cond do
-      not ReadOnly.mcp_allowed?(app, tool) ->
-        {:error, :not_allowed}
+    # Refuse before the handshake: a non-allowlisted call sends nothing.
+    if ReadOnly.mcp_allowed?(app, tool),
+      do: with_session(app, fn call -> call.(tool, args) end),
+      else: {:error, :not_allowed}
+  end
 
-      Sources.config(app)[:mcp_token] in [nil, ""] ->
-        {:error, "no MCP token configured for #{app}"}
+  @doc """
+  Open one MCP session on `app` and pass `fun` a `call.(tool, args)`
+  function that reuses it (one handshake for many calls, e.g. a strategy's
+  trade pages). Every call is still checked against the allowlist.
+  """
+  @spec with_session(atom(), ((String.t(), map() -> {:ok, term()} | {:error, term()}) -> result)) ::
+          result | {:error, term()}
+        when result: term()
+  def with_session(app, fun) do
+    cfg = Sources.config(app)
 
-      true ->
-        do_call(app, tool, args)
+    if cfg[:mcp_token] in [nil, ""] do
+      {:error, "no MCP token configured for #{app}"}
+    else
+      base =
+        Req.new(
+          url: cfg[:mcp_url],
+          method: :post,
+          headers: [
+            {"authorization", "Bearer " <> cfg[:mcp_token]},
+            {"accept", "application/json"}
+          ],
+          receive_timeout: Sources.timeout(),
+          retry: false,
+          redirect: false
+        )
+        |> Req.merge(Application.get_env(:trading_portfolio, :sources_req_options, []))
+
+      with {:ok, session} <- initialize(base),
+           req = with_session_header(base, session),
+           {:ok, _} <- post(req, %{jsonrpc: "2.0", method: "notifications/initialized"}) do
+        fun.(fn tool, args -> call_tool(req, app, tool, args) end)
+      end
     end
   end
 
-  defp do_call(app, tool, args) do
-    cfg = Sources.config(app)
-
-    base =
-      Req.new(
-        url: cfg[:mcp_url],
-        method: :post,
-        headers: [
-          {"authorization", "Bearer " <> cfg[:mcp_token]},
-          {"accept", "application/json"}
-        ],
-        receive_timeout: Sources.timeout(),
-        retry: false
-      )
-      |> Req.merge(Application.get_env(:trading_portfolio, :sources_req_options, []))
-
-    with {:ok, session} <- initialize(base),
-         req = with_session(base, session),
-         {:ok, _} <- post(req, %{jsonrpc: "2.0", method: "notifications/initialized"}),
-         {:ok, resp} <-
-           post(req, %{
-             jsonrpc: "2.0",
-             id: 2,
-             method: "tools/call",
-             params: %{name: tool, arguments: args}
-           }),
-         {:ok, body} <- decode_json(resp.body) do
-      decode_result(body)
+  defp call_tool(req, app, tool, args) do
+    if ReadOnly.mcp_allowed?(app, tool) do
+      with {:ok, resp} <-
+             post(req, %{
+               jsonrpc: "2.0",
+               id: 2,
+               method: "tools/call",
+               params: %{name: tool, arguments: args}
+             }),
+           {:ok, body} <- decode_json(resp.body) do
+        decode_result(body)
+      end
+    else
+      {:error, :not_allowed}
     end
   end
 
@@ -78,8 +94,10 @@ defmodule TradingPortfolio.Sources.McpClient do
     end
   end
 
-  defp with_session(req, nil), do: req
-  defp with_session(req, session), do: Req.Request.put_header(req, "mcp-session-id", session)
+  defp with_session_header(req, nil), do: req
+
+  defp with_session_header(req, session),
+    do: Req.Request.put_header(req, "mcp-session-id", session)
 
   defp post(req, body) do
     case Req.request(req, json: body) do

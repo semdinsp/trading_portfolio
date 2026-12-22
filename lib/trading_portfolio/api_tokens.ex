@@ -1,9 +1,9 @@
 defmodule TradingPortfolio.ApiTokens do
   @moduledoc """
-  Access tokens for the JSON API and the MCP server (see
-  `TradingPortfolio.ApiTokens.ApiToken`). Created and revoked with the
-  `mix portfolio.token` task; verified by `TradingPortfolioWeb.ApiAuthPlug` and
-  `TradingPortfolio.MCP.TokenValidator`.
+  Access tokens for the MCP server (see `TradingPortfolio.ApiTokens.ApiToken`).
+  Created with the `mix portfolio.token` task and verified by
+  `TradingPortfolio.MCP.TokenValidator`. There is no revoke command yet:
+  `revoke/1` is the only way (from an RPC eval), until the settings page.
 
   Revoking keeps the row (with `revoked_at`) so the list of what existed,
   who made it and when it was last used stays auditable.
@@ -55,7 +55,8 @@ defmodule TradingPortfolio.ApiTokens do
         Map.put(attrs, "expires_at", expires)
 
       _ ->
-        attrs
+        # Fail closed: a bad expiry must never become a permanent token.
+        Map.put(attrs, "invalid_expiry", true)
     end
   end
 

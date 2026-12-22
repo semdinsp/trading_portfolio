@@ -21,3 +21,15 @@ fields. Please make these additive changes to `GET /api/v1/runs` (or add
    as they are.
 
 Same scope (`runs:read`). Add a serializer test for the new keys.
+
+**Also (higher priority): entry-only regime evidence.** `regime_edge`
+buckets runs by `regime_label` whatever their `regime_source`, so a
+version with runs before 2026-09-06 mixes backfilled labels (the
+session's end-of-day label) into its "entry" buckets. trading_portfolio
+currently caps every such report at Thin. Please add a
+`regime_source=live` query parameter to `GET
+/api/v1/versions/:id/regime_edge` (default unchanged) that computes the
+report from runs with `regime_source == "live"` only, and echo the filter
+in the response (`"regime_source": "live"`), so the consumer can tell a
+filtered report from an unfiltered one. Add a test with one backfilled and
+one live run in the same bucket.

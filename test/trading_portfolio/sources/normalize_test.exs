@@ -12,7 +12,7 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
     "z" => 1.645,
     "z_adjusted" => 1.96,
     "k" => 2,
-    "window_start" => "2026-09-01",
+    "window_start" => "2026-09-08",
     "window_end" => "2026-12-19",
     "overall" => %{
       "n_closes" => 80,
@@ -96,6 +96,18 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
     refute Map.has_key?(cells, "uncategorized")
   end
 
+  test "trading_system: a window starting before live entry labels is capped at Thin" do
+    {:ok, report} =
+      Normalize.regime_report(
+        :trading_system,
+        Map.put(@system_report, "window_start", "2026-08-20")
+      )
+
+    cell = Eligibility.from_report(report)["normal|up"]
+    assert cell.level == :thin
+    assert Enum.any?(cell.reasons, &(&1 =~ "backfilled"))
+  end
+
   test "trading_options_sim: its lcb95 is the adjusted bound; sd is backed out" do
     {:ok, report} = Normalize.regime_report(:trading_options_sim, @options_report)
     [b] = report.buckets
@@ -135,6 +147,7 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
           "fill_id" => "open-1",
           "entry_fill_id" => nil,
           "regime_label" => "normal|up",
+          "regime_source" => "live",
           "fill_price" => "100.0",
           "risk_at_entry" => "50.0",
           "filled_at" => "2026-12-19T15:00:00Z"
@@ -164,6 +177,40 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
       assert close.side == :long
       # 15:00Z is 10:00 in New York: same session date.
       assert close.session_date == ~D[2026-12-19]
+    end
+
+    test "a backfilled (end-of-session) label is not entry evidence" do
+      fills = [
+        %{
+          "fill_id" => "open-1",
+          "entry_fill_id" => nil,
+          "regime_label" => "normal|up",
+          "regime_source" => "backfilled",
+          "filled_at" => "2026-08-19T15:00:00Z"
+        },
+        %{
+          "fill_id" => "close-1",
+          "entry_fill_id" => "open-1",
+          "r_multiple_net" => "0.8",
+          "entered_at" => "2026-08-19T15:00:00Z",
+          "filled_at" => "2026-08-19T19:00:00Z"
+        }
+      ]
+
+      [close] = Normalize.live_closes(@strategy, fills)
+      assert close.entry_regime == nil
+    end
+
+    test "a deactivated strategy is not live; one without rows has unknown activity" do
+      [killed, fresh] =
+        Normalize.live_strategies(
+          [%{"id" => "k", "live" => true}, %{"id" => "f", "live" => true}],
+          [%{"strategy_id" => "k", "active" => false}, %{"strategy_id" => "f"}]
+        )
+
+      assert killed.live? == false
+      assert fresh.live? == true
+      assert fresh.active == nil
     end
 
     test "an evening UTC entry belongs to the New York session date" do

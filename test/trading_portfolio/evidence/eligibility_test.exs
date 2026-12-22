@@ -217,4 +217,26 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
     assert s.cells_with_full_sample == 40
     assert s.could_pass_by_luck == 2.0
   end
+
+  test "missing counts never pass the floor" do
+    refute Eligibility.meets_floor?(nil, nil)
+    refute Eligibility.meets_floor?(40, nil)
+  end
+
+  test "a record whose every close is churn has no cells" do
+    closes =
+      for d <- 0..11, _ <- 1..2 do
+        %TradingPortfolio.Evidence.Close{
+          app: :trading_live,
+          version_id: "v",
+          session_date: Date.add(~D[2026-10-01], d),
+          entry_regime: "normal|up",
+          r: 1.0,
+          r_unit: :stop_distance,
+          churn?: true
+        }
+      end
+
+    assert Eligibility.from_closes(closes) == %{}
+  end
 end

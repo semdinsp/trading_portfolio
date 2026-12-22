@@ -9,8 +9,8 @@ defmodule TradingPortfolio.Plan do
     1. Should anything live now change? (`live` rows: keep / consider pausing)
     2. Which strategies suit this regime? (`paper` rows: candidate / watch)
 
-  Capital (question 3) is `TradingPortfolio.Capital`'s, which reads these
-  levels and can never change them.
+  Capital (question 3) is phase 2 (a planned `TradingPortfolio.Capital`),
+  which will read these levels and can never change them.
 
   ## Joining paper and live
 
@@ -22,12 +22,24 @@ defmodule TradingPortfolio.Plan do
     * otherwise the more conservative of the two (strong > leaning >
       negative), after `Eligibility.cross_check/2` has capped a sign
       disagreement at Thin.
+
+  ## Missing sources are never "no change"
+
+  A live record whose paper source app is down gets no action: its level
+  would rest on the live record alone, and the missing paper record could
+  be negative or conflicting. When trading_live itself is down, `live` and
+  `changes` are `nil` (unknown, not empty), and `warnings` says so: the
+  paper candidates may include versions that are already live.
   """
 
   alias TradingPortfolio.Evidence.Eligibility
   alias TradingPortfolio.Evidence.Eligibility.Cell
   alias TradingPortfolio.Rules
 
+  @paper_apps [:trading_system, :trading_options_sim, :trading_pairs]
+  # A regime label older than this (calendar days, NY) relative to the
+  # snapshot is flagged: covers a weekend plus a holiday.
+  @stale_regime_days 4
   @vols ~w(calm normal stressed)
   @trends ~w(up chop down)
 
@@ -38,32 +50,24 @@ defmodule TradingPortfolio.Plan do
   The plan for `regime`. `sources` is `%{app => {:ok, data} | {:error, reason}}`.
   """
   def build(sources, regime, opts \\ []) do
+    built_at = Keyword.get(opts, :now, DateTime.utc_now())
+    health = health(sources)
+    down = for h <- health, h.status != :ok, into: MapSet.new(), do: h.app
+    live_up? = not MapSet.member?(down, :trading_live)
+
     paper = paper_records(sources)
     live = live_records(sources)
     paper_by_id = Map.new(paper, &{&1.version_id, &1})
 
-    live_rows =
-      Enum.map(live, fn rec ->
-        live_cell = Eligibility.cell_for(rec.cells, regime, rec)
-        source = rec.source_version_id && Map.get(paper_by_id, rec.source_version_id)
-        paper_cell = source && Eligibility.cell_for(source.cells, regime, source)
-        {paper_cell, live_cell} = cross(paper_cell, live_cell)
-        level = decision_level(paper_cell, live_cell)
-
-        %{
-          record: Map.drop(rec, [:closes, :cells]),
-          source: source && Map.drop(source, [:report, :cells]),
-          live_cell: live_cell,
-          paper_cell: paper_cell,
-          level: level,
-          action: if(rec.live?, do: Rules.action(:live, level), else: nil)
-        }
-      end)
+    live_rows = Enum.map(live, &live_row(&1, regime, paper_by_id, down))
 
     live_now_ids =
       live_rows
       |> Enum.filter(& &1.record.live?)
       |> MapSet.new(& &1.record.source_version_id)
+
+    live_cells_by_source =
+      Enum.group_by(live_rows, & &1.record.source_version_id, & &1.live_cell)
 
     paper_rows =
       paper
@@ -71,12 +75,13 @@ defmodule TradingPortfolio.Plan do
       |> Enum.map(fn rec ->
         cell = Eligibility.cell_for(rec.cells, regime, rec)
 
-        live_cell =
-          Enum.find_value(live_rows, fn r ->
-            r.record.source_version_id == rec.version_id && r.live_cell
-          end)
+        # Every live copy of this version (re-promotions), each checked on
+        # its own; never pooled.
+        cell =
+          live_cells_by_source
+          |> Map.get(rec.version_id, [])
+          |> Enum.reduce(cell, fn live_cell, acc -> acc |> cross(live_cell) |> elem(0) end)
 
-        {cell, _} = cross(cell, live_cell)
         %{record: Map.drop(rec, [:report, :cells]), cell: cell, level: cell.level}
       end)
       |> Enum.map(&Map.put(&1, :action, Rules.action(:paper, &1.level)))
@@ -86,16 +91,95 @@ defmodule TradingPortfolio.Plan do
 
     %{
       regime: regime,
+      regime_session_date: regime_session_date(sources),
       rules_version: Rules.version(),
       rules_fingerprint: Rules.fingerprint(),
-      built_at: Keyword.get(opts, :now, DateTime.utc_now()),
-      health: health(sources),
-      live: Enum.sort_by(live_rows, &{not &1.record.live?, level_rank(&1.level) * -1}),
-      changes: Enum.filter(live_rows, &(&1.action == :consider_pausing)),
+      built_at: built_at,
+      health: health,
+      warnings: warnings(sources, down, built_at),
+      live:
+        if(live_up?,
+          do: Enum.sort_by(live_rows, &{not &1.record.live?, level_rank(&1.level) * -1})
+        ),
+      changes: if(live_up?, do: Enum.filter(live_rows, &(&1.action == :consider_pausing))),
       candidates: paper_rows |> Enum.filter(&(&1.action in [:candidate, :watch])) |> sort_rows(),
       not_listed: Enum.count(paper_rows, &is_nil(&1.action)),
       screening: Eligibility.screening_summary(all_cells)
     }
+  end
+
+  defp live_row(rec, regime, paper_by_id, down) do
+    live_cell = Eligibility.cell_for(rec.cells, regime, rec)
+    source = rec.source_version_id && Map.get(paper_by_id, rec.source_version_id)
+    paper_cell = source && Eligibility.cell_for(source.cells, regime, source)
+    {paper_cell, live_cell} = cross(paper_cell, live_cell)
+    level = decision_level(paper_cell, live_cell)
+    unresolved = source_unavailable(rec, source, down)
+
+    action =
+      cond do
+        not rec.live? -> nil
+        unresolved -> nil
+        rec[:active] != true -> nil
+        true -> Rules.action(:live, level)
+      end
+
+    notes =
+      Enum.reject(
+        [
+          unresolved,
+          (rec.live? and rec[:active] == nil) &&
+            "activity unknown (trading_live reports none for a strategy without trades)"
+        ],
+        &(&1 in [nil, false])
+      )
+
+    %{
+      record: Map.drop(rec, [:closes, :cells]),
+      source: source && Map.drop(source, [:report, :cells]),
+      live_cell: live_cell,
+      paper_cell: paper_cell,
+      level: level,
+      action: action,
+      notes: notes
+    }
+  end
+
+  # Why the paper record of a live strategy could not be read, or nil.
+  defp source_unavailable(%{source_version_id: nil}, _source, _down), do: nil
+  defp source_unavailable(_rec, %{} = _source, _down), do: nil
+
+  defp source_unavailable(rec, nil, down) do
+    candidates = if rec[:source_app], do: [rec.source_app], else: @paper_apps
+
+    case Enum.filter(candidates, &MapSet.member?(down, &1)) do
+      [] -> nil
+      apps -> "paper record unavailable: #{Enum.join(apps, ", ")} down; no suggestion"
+    end
+  end
+
+  defp warnings(sources, down, built_at) do
+    regime_date = regime_session_date(sources)
+    as_of = built_at |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
+
+    [
+      MapSet.member?(down, :trading_live) &&
+        "trading_live is down: what is live now is unknown, and paper candidates " <>
+          "may include versions already live",
+      (paper_down = Enum.filter(@paper_apps, &MapSet.member?(down, &1))) != [] &&
+        "paper sources down: #{Enum.join(paper_down, ", ")}; their versions are not screened",
+      (match?(%Date{}, regime_date) and Date.diff(as_of, regime_date) > @stale_regime_days) &&
+        "regime label is from session #{regime_date}, #{Date.diff(as_of, regime_date)} days " <>
+          "before this snapshot: it may be stale"
+    ]
+    |> Enum.filter(&is_binary/1)
+  end
+
+  defp regime_session_date(sources) do
+    case Map.get(sources, :trading_signal) do
+      {:ok, %{session_date: %Date{} = d}} -> d
+      _ -> nil
+    end
   end
 
   @doc "A plan for every label: the primary is `build/3` for the last known one."
@@ -116,7 +200,7 @@ defmodule TradingPortfolio.Plan do
   # --- records --------------------------------------------------------
 
   defp paper_records(sources) do
-    for app <- [:trading_system, :trading_options_sim, :trading_pairs],
+    for app <- @paper_apps,
         {:ok, %{records: recs}} <- [Map.get(sources, app)],
         rec <- recs,
         rec.stage in Rules.get(:paper_stages) do
@@ -155,7 +239,7 @@ defmodule TradingPortfolio.Plan do
     end
   end
 
-  defp conflict?(%Cell{reasons: reasons}), do: Enum.any?(reasons, &(&1 =~ "disagree on sign"))
+  defp conflict?(%Cell{sign_conflict?: conflict?}), do: conflict?
 
   @doc false
   def level_rank(:strong), do: 3

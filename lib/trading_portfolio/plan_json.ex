@@ -11,29 +11,35 @@ defmodule TradingPortfolio.PlanJSON do
     %{
       label: "simulated from past results",
       regime: plan.regime,
+      regime_session_date: plan.regime_session_date,
       rules_version: plan.rules_version,
       rules_fingerprint: plan.rules_fingerprint,
       built_at: plan.built_at,
       source_health: plan.health,
       sources_down: for(h <- plan.health, h.status != :ok, do: h.app),
+      warnings: plan.warnings,
+      # nil (not []) when trading_live is down: unknown, not "nothing live".
       live_now:
-        for r <- plan.live, r.record.live? do
-          %{
-            app: :trading_live,
-            version_id: r.record.version_id,
-            name: r.record.name,
-            source_app: r.record.source_app,
-            source_version_id: r.record.source_version_id,
-            level: r.level,
-            action: r.action,
-            trading_live_record: cell(r.live_cell),
-            source_record: cell(r.paper_cell)
-          }
-        end,
+        plan.live &&
+          for r <- plan.live, r.record.live? do
+            %{
+              app: :trading_live,
+              version_id: r.record.version_id,
+              name: r.record.name,
+              source_app: r.record.source_app,
+              source_version_id: r.record.source_version_id,
+              level: r.level,
+              action: r.action,
+              trading_live_record: cell(r.live_cell),
+              source_record: cell(r.paper_cell),
+              notes: r.notes
+            }
+          end,
       suggested_changes:
-        for r <- plan.changes do
-          %{version_id: r.record.version_id, name: r.record.name, action: r.action}
-        end,
+        plan.changes &&
+          for r <- plan.changes do
+            %{version_id: r.record.version_id, name: r.record.name, action: r.action}
+          end,
       paper_candidates:
         for r <- plan.candidates do
           %{

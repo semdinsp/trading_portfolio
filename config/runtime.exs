@@ -24,8 +24,9 @@ config :trading_portfolio, TradingPortfolioWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4011"))]
 
 # Source apps. Defaults live in config.exs; any of these env vars overrides
-# one. Tokens must be READ-ONLY: mint them with mcp:read / api:read only on
-# each app's /settings page. trading_system, trading_pairs and trading_risk
+# one. Tokens must be READ-ONLY: mint them with read scopes only on each
+# app's /settings page (mcp:read; strategies:read for trading_system and
+# trading_options_sim; api:read for trading_pairs). trading_system, trading_pairs and trading_risk
 # are reached through an SSH tunnel to the old Mac mini, so their URLs are
 # localhost ports too.
 if config_env() != :test do
