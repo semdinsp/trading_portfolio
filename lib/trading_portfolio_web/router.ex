@@ -10,20 +10,19 @@ defmodule TradingPortfolioWeb.Router do
     plug :put_secure_browser_headers
   end
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
   scope "/", TradingPortfolioWeb do
     pipe_through :browser
 
     get "/", PageController, :home
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", TradingPortfolioWeb do
-  #   pipe_through :api
-  # end
+  # Unauthenticated on purpose, like every sibling: AppStatus.Plug serves
+  # /status and /status/metrics for trading_hub's cluster page.
+  forward "/status", AppStatus.Plug
+
+  # MCP: auth lives in the server (TokenValidator + per-tool mcp:read).
+  # Every tool is a read; see TradingPortfolio.ReadOnlyTest.
+  forward "/mcp", Anubis.Server.Transport.StreamableHTTP.Plug, server: TradingPortfolio.MCP.Server
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:trading_portfolio, :dev_routes) do

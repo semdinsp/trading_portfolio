@@ -11,6 +11,11 @@ config :trading_portfolio,
   ecto_repos: [TradingPortfolio.Repo],
   generators: [timestamp_type: :utc_datetime, binary_id: true]
 
+# Shared /status and /status/metrics (the app_status library).
+config :app_status,
+  app_name: :trading_portfolio,
+  endpoint: TradingPortfolioWeb.Endpoint
+
 # Configure the endpoint
 config :trading_portfolio, TradingPortfolioWeb.Endpoint,
   url: [host: "localhost"],
@@ -65,6 +70,18 @@ config :logger, :default_formatter,
 
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
+
+config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
+
+# Source apps (read only). Ports per trading_hub's :cluster_app_ports and
+# each app's own config; runtime.exs overrides from env vars.
+config :trading_portfolio, :sources,
+  trading_system: [api_url: "http://localhost:4005", mcp_url: "http://localhost:4004/mcp"],
+  trading_options_sim: [api_url: "http://localhost:4013", mcp_url: "http://localhost:4013/mcp"],
+  trading_pairs: [api_url: "http://localhost:4009", mcp_url: "http://localhost:4009/mcp"],
+  trading_live: [mcp_url: "http://localhost:4007/mcp"],
+  trading_signal: [mcp_url: "http://localhost:4006/mcp"],
+  trading_risk: [mcp_url: "http://localhost:4001/mcp"]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

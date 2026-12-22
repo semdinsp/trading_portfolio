@@ -72,7 +72,15 @@ defmodule TradingPortfolio.MixProject do
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5"},
+      {:uuidv7, "~> 1.0"},
+      {:tzdata, "~> 1.1"},
+      # MCP server at /mcp, same library and version line as the siblings.
+      {:anubis_mcp, "~> 2.0"},
+      {:app_status, git: "https://github.com/semdinsp/app_status.git", tag: "v0.1.4"},
+      {:trading_contract, git: "https://github.com/semdinsp/trading_contract.git", tag: "v0.2.1"},
+      # Pinned to the same release tag as trading_pairs/trading_live/trading_system.
+      {:trading_core, git: "https://github.com/semdinsp/trading_core.git", tag: "v0.4.31"}
     ]
   end
 

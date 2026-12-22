@@ -39,3 +39,19 @@ config :phoenix_live_view,
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
+
+# Run the real /mcp transport in tests (Plug.Test has no listening socket,
+# so Anubis would otherwise leave it off).
+config :trading_portfolio, :mcp_force_start, true
+
+# Source clients go through Req.Test stubs in tests; nothing reaches a
+# real sibling app.
+config :trading_portfolio, :sources_req_options, plug: {Req.Test, TradingPortfolio.Sources}
+
+config :trading_portfolio, :sources,
+  trading_system: [api_url: "http://system.test", api_token: "t"],
+  trading_options_sim: [api_url: "http://options.test", api_token: "t"],
+  trading_pairs: [api_url: "http://pairs.test", api_token: "t"],
+  trading_live: [mcp_url: "http://live.test/mcp", mcp_token: "t"],
+  trading_signal: [mcp_url: "http://signal.test/mcp", mcp_token: "t"],
+  trading_risk: [mcp_url: "http://risk.test/mcp", mcp_token: "t"]

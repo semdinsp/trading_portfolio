@@ -21,7 +21,34 @@ if System.get_env("PHX_SERVER") do
 end
 
 config :trading_portfolio, TradingPortfolioWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+  http: [port: String.to_integer(System.get_env("PORT", "4011"))]
+
+# Source apps. Defaults live in config.exs; any of these env vars overrides
+# one. Tokens must be READ-ONLY: mint them with mcp:read / api:read only on
+# each app's /settings page. trading_system, trading_pairs and trading_risk
+# are reached through an SSH tunnel to the old Mac mini, so their URLs are
+# localhost ports too.
+if config_env() != :test do
+  defaults = Application.get_env(:trading_portfolio, :sources, [])
+
+  sources =
+    for {app, cfg} <- defaults do
+      prefix = app |> Atom.to_string() |> String.upcase()
+
+      overrides =
+        [
+          api_url: System.get_env("#{prefix}_API_URL"),
+          mcp_url: System.get_env("#{prefix}_MCP_URL"),
+          api_token: System.get_env("#{prefix}_API_TOKEN"),
+          mcp_token: System.get_env("#{prefix}_MCP_TOKEN")
+        ]
+        |> Enum.reject(fn {_, v} -> v in [nil, ""] end)
+
+      {app, Keyword.merge(cfg, overrides)}
+    end
+
+  config :trading_portfolio, :sources, sources
+end
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
