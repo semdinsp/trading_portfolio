@@ -196,7 +196,10 @@ defmodule TradingPortfolio.Capital do
         rec = Map.get(live_records, row.record.version_id, row.record)
         closes = live_sample(rec[:closes] || [], plan.live_fills)
         exposures = Map.get(limits[:strategy_exposures] || %{}, rec.version_id, [])
-        Profile.from_live(rec, closes, row.live_cell, exposures)
+        # The level shown is the plan's decision level (which can rest on
+        # the paper record while live is below the floor); dollars use the
+        # live record's own R, the unit its trades are measured in.
+        rec |> Profile.from_live(closes, row.live_cell, exposures) |> Map.put(:level, row.level)
       end
 
     paper_actions = if levels == :exploratory, do: [:candidate, :watch], else: [:candidate]
