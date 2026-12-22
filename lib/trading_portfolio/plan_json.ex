@@ -12,6 +12,8 @@ defmodule TradingPortfolio.PlanJSON do
       label: "simulated from past results",
       regime: plan.regime,
       regime_session_date: plan.regime_session_date,
+      # "all" = real + simulated trading_live fills; "real" = broker fills only.
+      live_fills: plan.live_fills,
       rules_version: plan.rules_version,
       rules_fingerprint: plan.rules_fingerprint,
       built_at: plan.built_at,

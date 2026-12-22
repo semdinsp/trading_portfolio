@@ -40,7 +40,9 @@ defmodule TradingPortfolio.Evidence.Close do
     :multiplier,
     :entry_price,
     :risk_dollars,
-    churn?: false
+    churn?: false,
+    # trading_live only: a simulated (paper-mode) fill, not a broker fill.
+    simulated?: false
   ]
 
   @type t :: %__MODULE__{
@@ -60,6 +62,7 @@ defmodule TradingPortfolio.Evidence.Close do
           side: atom() | nil,
           quantity: number() | nil,
           multiplier: number() | nil,
+          simulated?: boolean(),
           entry_price: float() | nil,
           risk_dollars: float() | nil,
           churn?: boolean()

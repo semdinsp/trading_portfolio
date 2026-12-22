@@ -85,6 +85,17 @@ missing source changes how everything under it should be read: a source
 that is down or stale renders as an `error` bordered strip naming the
 source and what is missing, above the plan, never as a footnote.
 
+### Real fills / All fills toggle
+
+The Live now section header carries a two-state toggle, **All fills** |
+**Real fills**, as a bordered segmented control (hard edges, `font-data`,
+the active segment in `primary`). All fills (real + simulated
+trading_live fills) is the default because it is the larger sample; Real
+fills recomputes every live level from broker fills only. The toggle
+changes only trading_live evidence, never paper records, and the current
+choice is printed beside every live level ("all fills" / "real fills") so
+a screenshot can't be misread. It maps to `live_fills` on `get_plan`.
+
 ### Empty states are answers
 
 "No changes" and "Nothing fits" are normal results. They use the shared

@@ -215,7 +215,21 @@ defmodule TradingPortfolio.PlanTest do
     assert Enum.any?(plan.warnings, &(&1 =~ "may be stale"))
   end
 
-  test "there is a plan for every label" do
+  test "live_fills :real drops simulated closes from the live evidence only" do
+    real = live_closes("L", 12, 0.4)
+    simulated = for c <- live_closes("L", 12, -0.9), do: %{c | simulated?: true}
+    rec = live_rec("L", real ++ simulated, %{source_version_id: nil})
+
+    all = Plan.build(sources([], [rec]), @regime)
+    real_only = Plan.build(sources([], [rec]), @regime, live_fills: :real)
+
+    assert all.live_fills == :all
+    assert [%{live_cell: %{closes: 48, level: :negative}}] = all.live
+    assert real_only.live_fills == :real
+    assert [%{live_cell: %{closes: 24, level: :strong}}] = real_only.live
+  end
+
+    test "there is a plan for every label" do
     alts = Plan.alternatives(sources([], []))
     assert map_size(alts) == 9
     assert Map.has_key?(alts, "stressed|down")

@@ -8,6 +8,7 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
 
       mix portfolio.snapshot
       mix portfolio.snapshot --regime normal|up --json
+      mix portfolio.snapshot --live-fills real   # broker fills only (default: all)
   """
   use Mix.Task
 
@@ -16,7 +17,15 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
 
   @impl true
   def run(args) do
-    {opts, _} = OptionParser.parse!(args, strict: [regime: :string, json: :boolean])
+    {opts, _} =
+      OptionParser.parse!(args, strict: [regime: :string, json: :boolean, live_fills: :string])
+
+    live_fills =
+      case opts[:live_fills] || "all" do
+        "all" -> :all
+        "real" -> :real
+        other -> Mix.raise("unknown --live-fills #{inspect(other)}; all or real")
+      end
 
     # A typo would otherwise give an all-Thin plan that reads like "nothing fits".
     if opts[:regime] && opts[:regime] not in Plan.labels(),
@@ -34,7 +43,10 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
       opts[:regime] || run.regime_label ||
         Mix.raise("trading_signal gave no label; pass --regime")
 
-    plan = sources |> Plan.build(regime, now: run.taken_at) |> PlanJSON.render()
+    plan =
+      sources
+      |> Plan.build(regime, now: run.taken_at, live_fills: live_fills)
+      |> PlanJSON.render()
 
     if opts[:json] do
       Mix.shell().info(Jason.encode!(plan, pretty: true))
@@ -48,6 +60,7 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
       "snapshot #{run.id} at #{run.taken_at}  rules v#{plan.rules_version} (#{plan.rules_fingerprint})"
     )
 
+    info("trading_live evidence: #{plan.live_fills} fills")
     info("regime #{plan.regime} (session #{plan.regime_session_date || "?"})   (#{plan.label})\n")
 
     for w <- plan.warnings, do: info("WARNING: " <> w)

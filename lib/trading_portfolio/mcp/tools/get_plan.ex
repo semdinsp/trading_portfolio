@@ -15,6 +15,10 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
   schema do
     field :regime, {:enum, TradingPortfolio.Plan.labels()},
       description: "Regime label, e.g. normal|up. Defaults to the snapshot's label."
+
+    field :live_fills, {:enum, ["all", "real"]},
+      description:
+        "trading_live evidence: 'all' (default) = real and simulated fills; 'real' = broker fills only."
   end
 
   @impl true
@@ -30,7 +34,14 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
               {:error, "no regime label in the snapshot; pass regime"}
 
             regime ->
-              plan = run |> Snapshots.sources() |> Plan.build(regime, now: run.taken_at)
+              plan =
+                run
+                |> Snapshots.sources()
+                |> Plan.build(regime,
+                  now: run.taken_at,
+                  live_fills: if(params[:live_fills] == "real", do: :real, else: :all)
+                )
+
               age_h = DateTime.diff(DateTime.utc_now(), run.taken_at, :hour)
 
               json =

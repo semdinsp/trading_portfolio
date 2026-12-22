@@ -226,7 +226,8 @@ defmodule TradingPortfolio.Sources.Normalize do
         quantity: num(exit["quantity"]),
         multiplier: num(exit["multiplier"]) || 1.0,
         entry_price: num(entry["fill_price"]),
-        risk_dollars: num(entry["risk_at_entry"]) || num(exit["risk_at_entry"])
+        risk_dollars: num(entry["risk_at_entry"]) || num(exit["risk_at_entry"]),
+        simulated?: exit["simulated"] == true
       }
     end)
     |> Enum.reject(&(is_nil(&1.session_date) or is_nil(&1.r)))

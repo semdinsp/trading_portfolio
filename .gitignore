@@ -38,3 +38,4 @@ npm-debug.log
 
 # Local env (source-app URLs and read-only tokens). Never commit.
 .env
+!.env.example

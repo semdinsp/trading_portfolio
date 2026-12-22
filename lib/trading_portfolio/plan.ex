@@ -23,6 +23,13 @@ defmodule TradingPortfolio.Plan do
       negative), after `Eligibility.cross_check/2` has capped a sign
       disagreement at Thin.
 
+  ## Real or all trading_live fills
+
+  `opts[:live_fills]` is `:all` (default: real and simulated fills, the
+  larger sample) or `:real` (broker fills only). Paper records are not
+  affected. The choice is echoed as `live_fills` so a reader always knows
+  which sample a live level rests on.
+
   ## Missing sources are never "no change"
 
   A live record whose paper source app is down gets no action: its level
@@ -56,7 +63,8 @@ defmodule TradingPortfolio.Plan do
     live_up? = not MapSet.member?(down, :trading_live)
 
     paper = paper_records(sources)
-    live = live_records(sources)
+    live_fills = Keyword.get(opts, :live_fills, :all)
+    live = live_records(sources, live_fills)
     paper_by_id = Map.new(paper, &{&1.version_id, &1})
 
     live_rows = Enum.map(live, &live_row(&1, regime, paper_by_id, down))
@@ -92,6 +100,7 @@ defmodule TradingPortfolio.Plan do
     %{
       regime: regime,
       regime_session_date: regime_session_date(sources),
+      live_fills: live_fills,
       rules_version: Rules.version(),
       rules_fingerprint: Rules.fingerprint(),
       built_at: built_at,
@@ -209,13 +218,16 @@ defmodule TradingPortfolio.Plan do
     end
   end
 
-  defp live_records(sources) do
+  @doc "The trading_live fill samples a plan can rest on."
+  def live_fill_options, do: [:all, :real]
+
+  defp live_records(sources, live_fills) when live_fills in [:all, :real] do
     case Map.get(sources, :trading_live) do
       {:ok, %{records: recs}} ->
         Enum.map(recs, fn rec ->
           rec
           |> Map.put(:r_unit, :stop_distance)
-          |> Map.put(:cells, Eligibility.from_closes(rec[:closes] || []))
+          |> Map.put(:cells, Eligibility.from_closes(live_sample(rec[:closes] || [], live_fills)))
         end)
 
       _ ->
@@ -252,4 +264,7 @@ defmodule TradingPortfolio.Plan do
 
   defp format_error(r) when is_binary(r), do: r
   defp format_error(r), do: inspect(r)
+
+  defp live_sample(closes, :all), do: closes
+  defp live_sample(closes, :real), do: Enum.reject(closes, & &1.simulated?)
 end

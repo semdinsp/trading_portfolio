@@ -174,6 +174,7 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
       assert close.entry_price == 100.0
       assert close.risk_dollars == 50.0
       assert close.multiplier == 1.0
+      assert close.simulated? == false
       assert close.side == :long
       # 15:00Z is 10:00 in New York: same session date.
       assert close.session_date == ~D[2026-12-19]
