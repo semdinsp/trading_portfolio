@@ -69,6 +69,24 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert render_change(view, "limits", %{"limits" => %{"buckets" => "x"}}) =~ "Capital view"
   end
 
+  test "returns are green when positive and red when negative", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    pos = view |> element("#live-#{@id}") |> render()
+    neg = view |> element("#live-#{@neg}") |> render()
+    assert pos =~ ~r/class="font-data text-success">0\.400</
+    assert neg =~ ~r/class="font-data text-error">-0\.400</
+  end
+
+  test "a zero or missing return is muted; DIVERGING forces red" do
+    alias TradingPortfolioWeb.PortfolioComponents, as: PC
+    assert render_component(&PC.signed/1, value: nil) =~ "text-base-content/50"
+    assert render_component(&PC.signed/1, value: 0.0) =~ "text-base-content/50"
+    assert render_component(&PC.signed/1, value: 0.2, force: "error") =~ "text-error"
+    assert render_component(&PC.signed/1, value: -8.12, format: :usd2) =~ "-$8.12"
+  end
+
   test "a down source is named at the top with what is missing", %{conn: conn} do
     snapshot(good_sources() |> Map.put(:trading_risk, {:error, "connection refused"}))
     {:ok, view, _html} = live(conn, ~p"/")

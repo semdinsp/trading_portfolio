@@ -201,6 +201,33 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
     """
   end
 
+  @doc """
+  A return figure coloured by sign: `success` above zero, `error` below,
+  muted at zero or with no value. Gain and loss only, never trade
+  direction (that is `--color-long` / `--color-short`). `force` overrides
+  the sign, e.g. `"error"` for a DIVERGING row's live figures.
+  """
+  attr :value, :any, required: true
+  attr :format, :atom, values: [:r, :usd2], default: :r
+  attr :force, :string, default: nil
+
+  def signed(assigns) do
+    assigns =
+      assign(assigns,
+        text: if(assigns.format == :usd2, do: usd2(assigns.value), else: r(assigns.value)),
+        cls: sign_class(assigns.force, assigns.value)
+      )
+
+    ~H"""
+    <span class={["font-data", @cls]}>{@text}</span>
+    """
+  end
+
+  defp sign_class("error", _), do: "text-error"
+  defp sign_class(_, v) when is_number(v) and v > 0, do: "text-success"
+  defp sign_class(_, v) when is_number(v) and v < 0, do: "text-error"
+  defp sign_class(_, _), do: "text-base-content/50"
+
   # --- formatting ------------------------------------------------------
 
   @doc "Whole US dollars with thousands separators: $12,000."
