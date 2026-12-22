@@ -1,0 +1,77 @@
+defmodule TradingPortfolio.PlanJSON do
+  @moduledoc """
+  A plan as plain JSON-ready maps, shared by the MCP tools and the
+  `portfolio.snapshot` task. Every row carries its full `version_id` and
+  source app. E(R) stays in its own app's units (`r_unit`).
+  """
+
+  alias TradingPortfolio.Evidence.Eligibility.Cell
+
+  def render(plan) do
+    %{
+      label: "simulated from past results",
+      regime: plan.regime,
+      rules_version: plan.rules_version,
+      rules_fingerprint: plan.rules_fingerprint,
+      built_at: plan.built_at,
+      source_health: plan.health,
+      sources_down: for(h <- plan.health, h.status != :ok, do: h.app),
+      live_now:
+        for r <- plan.live, r.record.live? do
+          %{
+            app: :trading_live,
+            version_id: r.record.version_id,
+            name: r.record.name,
+            source_app: r.record.source_app,
+            source_version_id: r.record.source_version_id,
+            level: r.level,
+            action: r.action,
+            trading_live_record: cell(r.live_cell),
+            source_record: cell(r.paper_cell)
+          }
+        end,
+      suggested_changes:
+        for r <- plan.changes do
+          %{version_id: r.record.version_id, name: r.record.name, action: r.action}
+        end,
+      paper_candidates:
+        for r <- plan.candidates do
+          %{
+            app: r.record.app,
+            version_id: r.record.version_id,
+            name: r.record.name,
+            stage: r.record.stage,
+            level: r.level,
+            action: r.action,
+            evidence: cell(r.cell)
+          }
+        end,
+      paper_not_listed: plan.not_listed,
+      screening: plan.screening
+    }
+  end
+
+  defp cell(nil), do: nil
+
+  defp cell(%Cell{} = c) do
+    %{
+      app: c.app,
+      version_id: c.version_id,
+      regime: c.regime,
+      r_unit: c.r_unit,
+      basis: c.basis,
+      level: c.level,
+      closes: c.closes,
+      sessions: c.sessions,
+      regime_mean_r: round4(c.regime_mean),
+      shrunk_mean_r: round4(c.shrunk_mean),
+      lcb95_adjusted: round4(c.lcb95_adjusted),
+      overall_mean_r: round4(c.overall_mean),
+      fragile: c.fragile?,
+      reasons: c.reasons
+    }
+  end
+
+  defp round4(x) when is_float(x), do: Float.round(x, 4)
+  defp round4(x), do: x
+end

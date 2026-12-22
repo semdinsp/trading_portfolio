@@ -12,9 +12,13 @@ defmodule TradingPortfolio.Application do
       TradingPortfolio.Repo,
       {DNSCluster, query: Application.get_env(:trading_portfolio, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: TradingPortfolio.PubSub},
-      # Start a worker by calling: TradingPortfolio.Worker.start_link(arg)
-      # {TradingPortfolio.Worker, arg},
-      # Start to serve requests, typically the last entry
+      TradingPortfolio.MCP.CallGuard,
+      # Binds no port: registers the transport the /mcp plug talks to,
+      # riding on the Endpoint. Tests force it on (Plug.Test has no
+      # listening socket), same as trading_pairs and trading_live.
+      {TradingPortfolio.MCP.Server,
+       transport:
+         {:streamable_http, start: Application.get_env(:trading_portfolio, :mcp_force_start)}},
       TradingPortfolioWeb.Endpoint
     ]
 

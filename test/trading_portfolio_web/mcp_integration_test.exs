@@ -1,0 +1,104 @@
+defmodule TradingPortfolioWeb.MCPIntegrationTest do
+  @moduledoc """
+  The real `/mcp` transport end to end: auth, session handshake and tool
+  calls (same shape as trading_pairs' MCP integration test).
+  """
+  use TradingPortfolioWeb.ConnCase, async: false
+
+  alias TradingPortfolio.ApiTokens
+
+  defp token do
+    {:ok, raw, _} = ApiTokens.create(%{label: "mcp-test", scopes: ["mcp:read"]})
+    raw
+  end
+
+  defp mcp(raw, body, session \\ nil) do
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{raw}")
+    |> put_req_header("accept", "application/json, text/event-stream")
+    |> then(&if(session, do: put_req_header(&1, "mcp-session-id", session), else: &1))
+    |> post("/mcp", body)
+  end
+
+  defp open_session(raw) do
+    conn =
+      mcp(raw, %{
+        "jsonrpc" => "2.0",
+        "id" => 1,
+        "method" => "initialize",
+        "params" => %{
+          "protocolVersion" => "2025-03-26",
+          "capabilities" => %{},
+          "clientInfo" => %{"name" => "test", "version" => "1.0"}
+        }
+      })
+
+    assert conn.status == 200
+    List.first(get_resp_header(conn, "mcp-session-id"))
+  end
+
+  defp call(raw, session, name, args \\ %{}) do
+    mcp(
+      raw,
+      %{
+        "jsonrpc" => "2.0",
+        "id" => 2,
+        "method" => "tools/call",
+        "params" => %{"name" => name, "arguments" => args}
+      },
+      session
+    ).resp_body
+  end
+
+  test "an unauthenticated request is rejected with 401", %{conn: conn} do
+    conn =
+      conn
+      |> put_req_header("accept", "application/json, text/event-stream")
+      |> post("/mcp", %{"jsonrpc" => "2.0", "id" => 1, "method" => "tools/list"})
+
+    assert conn.status == 401
+  end
+
+  test "a read token lists exactly the read tools and can call them" do
+    raw = token()
+    session = open_session(raw)
+
+    tools =
+      mcp(raw, %{"jsonrpc" => "2.0", "id" => 9, "method" => "tools/list"}, session).resp_body
+
+    for t <- ~w(get_rules get_source_health get_plan), do: assert(tools =~ t)
+
+    assert call(raw, session, "get_rules") =~ "2026-12-21.1"
+    assert call(raw, session, "get_source_health") =~ "no snapshot yet"
+  end
+
+  test "a tool that does not exist cannot be called" do
+    raw = token()
+    session = open_session(raw)
+    body = call(raw, session, "activate_strategy", %{"strategy_id" => "x"})
+    refute body =~ ~s("isError":false)
+    assert body =~ "error" or body =~ "isError"
+  end
+
+  test "get_plan builds from the latest stored snapshot" do
+    sources = %{
+      trading_system: {:ok, %{records: []}},
+      trading_options_sim: {:error, "unreachable: econnrefused"},
+      trading_pairs: {:ok, %{records: []}},
+      trading_live: {:ok, %{records: [], limits: %{}}},
+      trading_signal:
+        {:ok, %{label: "normal|up", session_date: ~D[2026-12-21], evaluated_at: nil}},
+      trading_risk: {:error, "no NetLiquidation for an active account"}
+    }
+
+    {:ok, _} = TradingPortfolio.Snapshots.record(sources, "manual")
+
+    raw = token()
+    session = open_session(raw)
+    body = call(raw, session, "get_plan")
+
+    assert body =~ "normal|up"
+    assert body =~ "simulated from past results"
+    assert body =~ "trading_options_sim"
+  end
+end
