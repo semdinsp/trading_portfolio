@@ -34,7 +34,7 @@ capital view's overlap replay can't be computed yet (see
    trading_live's trades (`Eligibility.z_adjusted/1`, rounded the same way
    as `Trading.regime_edge_z/1`). The bound is on the *raw* regime mean;
    shrinkage applies to the mean used for Leaning/Negative and for dollars.
-   Strong also requires the shrunk mean to be > 0.
+   Strong also requires the blended mean to be > 0.
 2. **The floor is per cell** (version × entry regime): 20 closes and 10
    sessions *in that regime*. A version can be Strong in one regime and
    Thin in another.
@@ -144,7 +144,7 @@ phase 3; capital is phase 2.
    exploratory mode), at the plan's levels. A test builds every preset and
    checks no level differs from the plan's.
 2. **Dollars come from the record's own R.** Expected net dollars per
-   session = (shrunk mean R + historical cost in R) x dollars at risk at
+   session = (blended mean R + historical cost in R) x dollars at risk at
    the simulated size x closes per session in the regime, minus the
    round-trip IBKR cost at that size (`TradingCore.Costs.IBKR`). The lower
    bound uses `lcb95_adjusted` the same way. R never leaves its app.

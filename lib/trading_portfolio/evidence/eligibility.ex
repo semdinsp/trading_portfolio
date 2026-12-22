@@ -27,12 +27,13 @@ defmodule TradingPortfolio.Evidence.Eligibility do
      meeting the floor. This is trading_system's definition, so a figure
      computed here from trading_live's trades is the same statistic the
      paper apps report.
-  4. Shrunk mean: `(n * regime + k0 * overall) / (n + k0)`, n = sessions in
+  4. Blended mean (called `shrunk_mean` in code and JSON):
+     `(n * regime + k0 * overall) / (n + k0)`, n = sessions in
      the regime, k0 = `:shrink_prior_sessions`.
   5. Level, for a cell with at least `:min_closes` and `:min_sessions`:
-     Strong if `lcb95_adjusted > 0` (and the shrunk mean is > 0), Leaning
-     if the shrunk mean is > 0, otherwise Negative. Anything less is Thin.
-  6. Fragile: the shrunk mean is <= 0 once the best
+     Strong if `lcb95_adjusted > 0` (and the blended mean is > 0), Leaning
+     if the blended mean is > 0, otherwise Negative. Anything less is Thin.
+  6. Fragile: the blended mean is <= 0 once the best
      `:fragility_drop_best` sessions are removed. Needs per-session values,
      so a report-based cell has `fragile?: :unknown`.
 
@@ -259,10 +260,10 @@ defmodule TradingPortfolio.Evidence.Eligibility do
           {:strong, []}
 
         shrunk > 0 ->
-          {:leaning, ["shrunk mean > 0, lcb95_adjusted #{fmt(cell.lcb95_adjusted)} not > 0"]}
+          {:leaning, ["blended mean > 0, lcb95_adjusted #{fmt(cell.lcb95_adjusted)} not > 0"]}
 
         true ->
-          {:negative, ["shrunk mean #{fmt(shrunk)} <= 0"]}
+          {:negative, ["blended mean #{fmt(shrunk)} <= 0"]}
       end
 
     fragile? =
@@ -285,7 +286,7 @@ defmodule TradingPortfolio.Evidence.Eligibility do
   @doc """
   The same version can run on paper and in trading_live. The two records
   are never pooled; but where both have at least `:sign_conflict_min_closes`
-  closes in the regime and their shrunk means disagree on sign, both are
+  closes in the regime and their blended means disagree on sign, both are
   capped at Thin with the reason. Signs are unit-free, so no R is compared
   across apps.
 

@@ -79,6 +79,14 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert neg =~ ~r/class="font-data text-error">-0\.400</
   end
 
+  test "the regime mean pulled toward the overall mean is labelled blended", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, _view, html} = live(conn, ~p"/")
+
+    assert html =~ "blended"
+    refute html =~ "shrunk"
+  end
+
   test "a zero or missing return is muted; DIVERGING forces red" do
     alias TradingPortfolioWeb.PortfolioComponents, as: PC
     assert render_component(&PC.signed/1, value: nil) =~ "text-base-content/50"

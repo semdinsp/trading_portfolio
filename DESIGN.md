@@ -51,9 +51,9 @@ recalculates the page only; label any what-if field "not saved".
 | Level | Badge classes | Meaning |
 |---|---|---|
 | Strong | `border-success/40 text-success bg-success/10` | full sample, `lcb95_adjusted > 0` |
-| Leaning | `border-info/40 text-info bg-info/10`, plus a muted `exploratory` suffix wherever it is offered for capital | full sample, shrunk mean > 0 |
+| Leaning | `border-info/40 text-info bg-info/10`, plus a muted `exploratory` suffix wherever it is offered for capital | full sample, blended mean > 0 |
 | Thin | `border-base-content/20 text-base-content/50` | not enough evidence, or capped |
-| Negative | `border-error/40 text-error bg-error/10` | full sample, shrunk mean <= 0 |
+| Negative | `border-error/40 text-error bg-error/10` | full sample, blended mean <= 0 |
 
 Leaning is deliberately cyan, not amber: amber (`primary`/`warning`) means
 "needs your attention" in this workspace, and a Leaning strategy needs
@@ -91,13 +91,24 @@ source and what is missing, above the plan, never as a footnote.
 
 ### Returns are coloured by sign
 
-Every return figure (mean, shrunk mean and lower bound in R, E(R),
+Every return figure (mean, blended mean and lower bound in R, E(R),
 expected and lower-bound dollars per session, worst sessions) goes
 through `PortfolioComponents.signed/1`: `success` above zero, `error`
 below, muted at zero or with no value. This is gain and loss only;
 trade direction keeps `--color-long` / `--color-short`. A DIVERGING row's
 live figures stay `error` whatever their sign (below). Counts, capital,
 sizes and risk budgets are not returns and stay uncoloured.
+
+### Mean, blended and E(R)
+
+- **mean**: the average net R (after costs) per session in that regime.
+  Each session's value is the mean R of its closes.
+- **blended**: that mean pulled toward the strategy's mean across all
+  regimes, `(n × regime + 10 × overall) / (n + 10)` with n = sessions in
+  the regime. It is the figure levels and dollars use. The page label
+  is "blended"; the code and the JSON keep the name `shrunk_mean`.
+- **E(R)**: the blended mean, shown in the capital view as the expected
+  R per trade.
 
 ### Track record
 
