@@ -102,8 +102,33 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
         <span class="font-data text-primary/80">{@app}</span>
         <span :if={@mode} class="font-data text-base-content/50">{@mode}</span>
         <span class="font-data text-base-content/60 select-all break-all">{@version_id}</span>
+        <.copy_id value={@version_id} />
       </div>
     </div>
+    """
+  end
+
+  @doc """
+  A copy button for a version_id: Heroicons' `document-duplicate`, which
+  turns into a `check` for a moment once copied. It only copies to the
+  clipboard: the click is handled in `assets/js/app.js` from `data-copy`,
+  so the id is never interpolated into script, and nothing is sent to the
+  server or to another app (promote in trading_system itself).
+  """
+  attr :value, :string, required: true
+
+  def copy_id(assigns) do
+    ~H"""
+    <button
+      type="button"
+      data-copy={@value}
+      aria-label={"Copy version ID #{@value}"}
+      title="Copy version ID"
+      class="inline-flex items-center p-0.5 border border-transparent text-base-content/50 hover:text-primary hover:border-primary/40"
+    >
+      <span class="hero-document-duplicate h-3.5 w-3.5" data-copy-idle></span>
+      <span class="hero-check h-3.5 w-3.5 text-success hidden" data-copy-done></span>
+    </button>
     """
   end
 

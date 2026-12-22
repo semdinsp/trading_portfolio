@@ -721,11 +721,13 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                   <p :for={a <- @compare.added} class="font-data text-xs">
                     <span class="text-success">+ added</span>
                     {a.name} <span class="text-base-content/50 select-all">{a.version_id}</span>
+                    <.copy_id value={a.version_id} />
                     {if a.at_capital, do: "from #{usd(a.at_capital)}", else: ""}
                   </p>
                   <p :for={g <- @compare.grown} class="font-data text-xs">
                     <span class="text-primary">↑ grows</span>
                     {g.name} <span class="text-base-content/50 select-all">{g.version_id}</span>
+                    <.copy_id value={g.version_id} />
                     {g.units_now} → {g.units_target}
                     {if g.next_unit_at_capital,
                       do: "(next unit at #{usd(g.next_unit_at_capital)})",
@@ -734,6 +736,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                   <p :for={d <- @compare.dropped} class="font-data text-xs">
                     <span class="text-error">− dropped</span>
                     {d.name} <span class="text-base-content/50 select-all">{d.version_id}</span>
+                    <.copy_id value={d.version_id} />
                   </p>
                 </div>
 
@@ -748,6 +751,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                   <div :for={n <- @cmp_view.no_fit} class="flex flex-wrap gap-x-2 font-data text-xs">
                     <span>{n.profile.name}</span>
                     <span class="text-base-content/50 select-all">{n.profile.version_id}</span>
+                    <.copy_id value={n.profile.version_id} />
                     <span class="text-warning">
                       one unit breaks {limit_text(n.limit)}; needs {usd(n.min_capital)}
                     </span>
@@ -755,6 +759,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                   <div :for={s <- @cmp_view.skipped} class="flex flex-wrap gap-x-2 font-data text-xs">
                     <span>{s.profile.name}</span>
                     <span class="text-base-content/50 select-all">{s.profile.version_id}</span>
+                    <.copy_id value={s.profile.version_id} />
                     <span class="text-warning">{s.reason}</span>
                   </div>
                 </div>
@@ -775,6 +780,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                     <span>{p.name}</span>
                     <span class="text-primary/80">{p.app}</span>
                     <span class="text-base-content/50 select-all">{p.version_id}</span>
+                    <.copy_id value={p.version_id} />
                   </div>
                 </details>
 
@@ -810,6 +816,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                             <span class="text-base-content/50 select-all">
                               {p.next_unlocked.version_id}
                             </span>
+                            <.copy_id value={p.next_unlocked.version_id} />
                             at {usd(p.next_unlocked.at_capital)}
                           <% else %>
                             <span class="text-base-content/30">—</span>
@@ -929,6 +936,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                         <span class="font-data text-base-content/50 select-all">
                           {c.record.version_id}
                         </span>
+                        <.copy_id value={c.record.version_id} />
                       </div>
                       <span
                         :if={alt.plan.candidates == []}
