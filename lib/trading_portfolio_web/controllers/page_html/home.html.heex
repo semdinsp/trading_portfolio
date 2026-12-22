@@ -1,0 +1,23 @@
+<Layouts.app flash={@flash}>
+  <section class="border border-base-300 bg-base-200">
+    <header class="flex items-center gap-2 px-4 py-2 bg-base-300 border-b border-base-300">
+      <.icon name="hero-scale" class="h-4 w-4 text-primary" />
+      <h1 class="text-sm uppercase tracking-wider">Eligibility rules</h1>
+      <span class="ml-auto font-data text-[11px] text-base-content/60">
+        v{TradingPortfolio.Rules.version()} · {TradingPortfolio.Rules.fingerprint()}
+      </span>
+    </header>
+    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-px bg-base-300">
+      <div
+        :for={{k, v} <- Enum.sort(TradingPortfolio.Rules.params())}
+        class="bg-base-200 px-4 py-2"
+      >
+        <dt class="text-[11px] uppercase tracking-wide text-base-content/60">{k}</dt>
+        <dd class="font-data text-sm">{inspect(v)}</dd>
+      </div>
+    </dl>
+  </section>
+  <p class="mt-6 font-data text-xs text-base-content/50">
+    The daily plan page arrives in phase 3. Until then, use the read-only MCP tools at /mcp.
+  </p>
+</Layouts.app>

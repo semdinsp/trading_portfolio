@@ -1,0 +1,88 @@
+# This file is responsible for configuring your application
+# and its dependencies with the aid of the Config module.
+#
+# This configuration file is loaded before any dependency and
+# is restricted to this project.
+
+# General application configuration
+import Config
+
+config :trading_portfolio,
+  ecto_repos: [TradingPortfolio.Repo],
+  generators: [timestamp_type: :utc_datetime, binary_id: true]
+
+# Shared /status and /status/metrics (the app_status library).
+config :app_status,
+  app_name: :trading_portfolio,
+  endpoint: TradingPortfolioWeb.Endpoint
+
+# Configure the endpoint
+config :trading_portfolio, TradingPortfolioWeb.Endpoint,
+  url: [host: "localhost"],
+  adapter: Bandit.PhoenixAdapter,
+  render_errors: [
+    formats: [html: TradingPortfolioWeb.ErrorHTML, json: TradingPortfolioWeb.ErrorJSON],
+    layout: false
+  ],
+  pubsub_server: TradingPortfolio.PubSub,
+  live_view: [signing_salt: "2giMfJML"]
+
+# Configure LiveView
+config :phoenix_live_view,
+  # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
+  root_tag_attribute: "phx-r"
+
+# Configure the mailer
+#
+# By default it uses the "Local" adapter which stores the emails
+# locally. You can see the emails in your browser, at "/dev/mailbox".
+#
+# For production it's recommended to configure a different adapter
+# at the `config/runtime.exs`.
+config :trading_portfolio, TradingPortfolio.Mailer, adapter: Swoosh.Adapters.Local
+
+# Configure esbuild (the version is required)
+config :esbuild,
+  version: "0.25.4",
+  trading_portfolio: [
+    args:
+      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+    cd: Path.expand("../assets", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure tailwind (the version is required)
+config :tailwind,
+  version: "4.3.0",
+  trading_portfolio: [
+    args: ~w(
+      --input=assets/css/app.css
+      --output=priv/static/assets/css/app.css
+    ),
+    cd: Path.expand("..", __DIR__),
+    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ]
+
+# Configure Elixir's Logger
+config :logger, :default_formatter,
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:request_id]
+
+# Use Jason for JSON parsing in Phoenix
+config :phoenix, :json_library, Jason
+
+config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
+
+# Source apps (read only). Ports per trading_hub's :cluster_app_ports and
+# each app's own config; runtime.exs overrides from env vars.
+config :trading_portfolio, :sources,
+  trading_system: [api_url: "http://localhost:4005", mcp_url: "http://localhost:4004/mcp"],
+  trading_options_sim: [api_url: "http://localhost:4013", mcp_url: "http://localhost:4013/mcp"],
+  trading_pairs: [api_url: "http://localhost:4009", mcp_url: "http://localhost:4009/mcp"],
+  trading_live: [mcp_url: "http://localhost:4007/mcp"],
+  trading_signal: [mcp_url: "http://localhost:4006/mcp"],
+  trading_risk: [mcp_url: "http://localhost:4001/mcp"]
+
+# Import environment specific config. This must remain at the bottom
+# of this file so it overrides the configuration defined above.
+import_config "#{config_env()}.exs"

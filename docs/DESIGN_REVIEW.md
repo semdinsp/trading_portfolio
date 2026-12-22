@@ -1,0 +1,138 @@
+# Design review: `trading_portfolio` prompt (2026-12-21)
+
+Review of `trading_portfolio_prompt.md` before building, against the code
+of the six source apps. It covers what the prompt leaves open, what the
+sources can actually supply, and the decisions taken in phase 1. Every
+decision below is in code (`TradingPortfolio.Rules` and
+`TradingPortfolio.Evidence.Eligibility`) and can be reversed by bumping the
+rules version.
+
+## Verdict
+
+The design is sound. Its central idea is right: separate *eligibility*
+(evidence) from *fit* (capital), so that more capital cannot make a
+strategy eligible. In phase 1 that separation is structural:
+`Eligibility` and `Plan` take no capital argument at all.
+
+Three things in the prompt were underspecified enough to change results.
+They are now pinned (see Decisions, items 1-3). The largest risk is not
+in the design. It is in the data: **only trading_live can supply
+individual closes with an entry label**. The paper apps supply
+entry-labelled *aggregates*, so for them the fragility check and the
+capital view's overlap replay can't be computed yet (see
+`SOURCE_CONTRACTS.md`).
+
+## Decisions
+
+1. **`lcb95_adjusted` means trading_system's statistic.** The prompt uses
+   the name without defining it. trading_system's `regime_edge` defines it
+   as the regime's mean session R minus `z_adj * sd / sqrt(n)`, where
+   `z_adj = Φ⁻¹(1 − 0.05/k)` and k is the number of labelled regimes
+   meeting the floor (Bonferroni). trading_options_sim and trading_pairs
+   compute the same bound but call it `lcb95`. This app takes the adjusted
+   bound as reported, and computes the identical statistic from
+   trading_live's trades (`Eligibility.z_adjusted/1`, rounded the same way
+   as `Trading.regime_edge_z/1`). The bound is on the *raw* regime mean;
+   shrinkage applies to the mean used for Leaning/Negative and for dollars.
+   Strong also requires the shrunk mean to be > 0.
+2. **The floor is per cell** (version × entry regime): 20 closes and 10
+   sessions *in that regime*. A version can be Strong in one regime and
+   Thin in another.
+3. **A session's value is the mean net R of its closes.** "Averaged by
+   session" could also mean the session's *sum*. The mean keeps E(R) in
+   per-trade units ("E(R) in its own app's units", as the capital view
+   requires), and it is what all three paper apps' `mean_session_r` is.
+   Trades per session are carried separately for the dollar conversion in
+   phase 2.
+4. **Live and paper records of one version.** Both are shown and never
+   pooled. The decision uses the paper record's level until the live
+   record meets the floor, then the more conservative of the two
+   (Strong > Leaning > Negative). A sign disagreement with 20+ closes on
+   both sides caps both at Thin first. Confirmed 2026-12-21, with two
+   additions: the plan shows **Paper, Live and Combined** separately for
+   every live strategy (Combined is the decision, not a merged mean), and
+   **paper positive / live negative is never "keep"** once live has 5
+   closes in the regime, at any sample size below the floor (rules
+   v2026-12-21.3, `divergence_min_live_closes`). Live evidence uses all
+   fills by default, with a Real fills toggle (`live_fills`).
+5. **"Promoted" is `test_portfolio`.** All three paper apps use
+   `discovery | quarantine | test_portfolio | retired`. Screened stages are
+   quarantine and test_portfolio.
+6. **The fragility flag is unavailable for paper apps.** It needs
+   per-session values, and the paper apps return aggregates. Such cells
+   show `fragile: unknown`, never `false`.
+7. **"Could pass by luck"** is `0.05 × cells with a full sample`. Each
+   source corrects for multiple regimes *within* a version, but nothing
+   corrects for screening many versions. That number is shown next to the
+   count of Strong results.
+8. **trading_live evidence uses all its fills, live and simulated**
+   (`list_trades live: "all"`). Both are the trading_live record of that
+   version. Its `live?` flag (from `list_strategies`) decides "live now"
+   versus "on paper". *Please confirm*, or restrict evidence to real
+   fills.
+9. **Session date is the America/New_York date of entry** for
+   trading_live. trading_system and trading_options_sim cluster by the UTC
+   entry date, and trading_pairs by exchange trading date. These agree for
+   regular-hours entries and can split an evening entry. This is noted,
+   not corrected: we use what each source reports.
+10. **Rules are versioned and fingerprinted.** `Rules.version/0` and a
+    SHA-256 fingerprint of the thresholds are stored with every snapshot.
+    A test pins the fingerprint, so a threshold edit without a version bump
+    fails the build.
+11. **Backfilled labels are not entry evidence** (from the pre-landing
+    review). Labels stamped after the fact from the session's end-of-day
+    label are the closing label in disguise. trading_live closes use only
+    `regime_source: "live"` labels; trading_system reports whose window
+    starts before 2026-09-06 are capped at Thin (rules v2026-12-21.2).
+12. **A missing source is never "no change".** A live strategy whose
+    paper source app is down gets no suggestion, with the reason. If
+    trading_live is down, live-now and changes are unknown (`null`) and a
+    warning says paper candidates may already be live. A stale regime
+    label (over 4 days before the snapshot) and a snapshot over 24 hours
+    old are flagged.
+
+## Read-only, enforced three ways
+
+- **Outbound.** `Sources.ReadOnly` allowlists every MCP tool and REST path
+  this app may call. The clients refuse anything else before building a
+  request, and `RestClient` exposes only `get/3`. This matters: in
+  trading_live and trading_signal, read tools declare no scope, and the
+  transport admits any valid token. Our allowlist is the guard.
+- **Inbound.** This app's tokens have only `api:read` and `mcp:read`
+  scopes, because no write scope exists. Every MCP tool requires
+  `mcp:read`. Every route is GET apart from the MCP transport and
+  `/status`.
+- **Storage.** Snapshots are append-only, enforced by a Postgres trigger
+  that refuses UPDATE.
+
+`test/trading_portfolio/read_only_test.exs` fails if any of these breaks.
+It already caught one gap during the build: `fork_version` was not
+recognised as a write.
+
+## Risks to watch
+
+- **Sample size versus the 20-session test.** With 22 of 56 closing labels
+  changing between 2026-10-01 and 2026-12-21, a regime cell gains about
+  one session every 6-9 trading days. Many cells will stay Thin for
+  months. "Nothing fits" is likely to be the common answer early on, and
+  that is the correct answer.
+- **Screening luck.** With roughly 100 paper versions × 9 regimes, there
+  could be dozens of full-sample cells, and 5% of them pass by luck. Read
+  the Strong list against the "could pass by luck" number every day.
+- **Currency.** Net liquidation comes from IBKR in the account's base
+  currency (CAD). No source exposes FX rates. Phase 2 needs either a rate
+  source or a "Now" setting entered in USD.
+- **trading_live `account_equity`** is an operator setting, not net
+  liquidation. The prompt's >10% divergence warning will fire today
+  ($7,000 against roughly $12k).
+- **trading_pairs' dev server** was returning a 500 CompileError during
+  the audit; its node needs a restart.
+
+## Phase 1 scope as built
+
+Clients (MCP and REST, allowlisted), normalisers, append-only snapshots,
+the eligibility engine, the plan builder for one label plus every
+alternative label, and a read-only MCP server (`get_rules`,
+`get_source_health`, `get_plan`). Pure functions are tested with fixtures
+shaped from each source's serializer. The plan page and schedule are
+phase 3; capital is phase 2.

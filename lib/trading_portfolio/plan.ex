@@ -1,0 +1,287 @@
+defmodule TradingPortfolio.Plan do
+  @moduledoc """
+  Builds the evidence half of the daily plan from one fetch of every
+  source. Pure: `build/3` takes `Fetcher.fetch_all/0`'s result and a
+  regime label.
+
+  Answers questions 1 and 2:
+
+    1. Should anything live now change? (`live` rows: keep / consider pausing)
+    2. Which strategies suit this regime? (`paper` rows: candidate / watch)
+
+  Capital (question 3) is phase 2 (a planned `TradingPortfolio.Capital`),
+  which will read these levels and can never change them.
+
+  ## Joining paper and live
+
+  A trading_live strategy and its source version (`source_version_id`)
+  are two records of one strategy. Both are shown and never pooled. The
+  level a decision uses is:
+
+    * the paper record's, while the live record is below the sample floor;
+    * otherwise the more conservative of the two (strong > leaning >
+      negative), after `Eligibility.cross_check/2` has capped a sign
+      disagreement at Thin.
+
+  ## Real or all trading_live fills
+
+  `opts[:live_fills]` is `:all` (default: real and simulated fills, the
+  larger sample) or `:real` (broker fills only). Paper records are not
+  affected. The choice is echoed as `live_fills` so a reader always knows
+  which sample a live level rests on.
+
+  ## Missing sources are never "no change"
+
+  A live record whose paper source app is down gets no action: its level
+  would rest on the live record alone, and the missing paper record could
+  be negative or conflicting. When trading_live itself is down, `live` and
+  `changes` are `nil` (unknown, not empty), and `warnings` says so: the
+  paper candidates may include versions that are already live.
+  """
+
+  alias TradingPortfolio.Evidence.Eligibility
+  alias TradingPortfolio.Evidence.Eligibility.Cell
+  alias TradingPortfolio.Rules
+
+  @paper_apps [:trading_system, :trading_options_sim, :trading_pairs]
+  # A regime label older than this (calendar days, NY) relative to the
+  # snapshot is flagged: covers a weekend plus a holiday.
+  @stale_regime_days 4
+  @vols ~w(calm normal stressed)
+  @trends ~w(up chop down)
+
+  @doc "Every label trading_signal can produce (`<vol>|<trend>`)."
+  def labels, do: for(v <- @vols, t <- @trends, do: "#{v}|#{t}")
+
+  @doc """
+  The plan for `regime`. `sources` is `%{app => {:ok, data} | {:error, reason}}`.
+  """
+  def build(sources, regime, opts \\ []) do
+    built_at = Keyword.get(opts, :now, DateTime.utc_now())
+    health = health(sources)
+    down = for h <- health, h.status != :ok, into: MapSet.new(), do: h.app
+    live_up? = not MapSet.member?(down, :trading_live)
+
+    paper = paper_records(sources)
+    live_fills = Keyword.get(opts, :live_fills, :all)
+    live = live_records(sources, live_fills)
+    paper_by_id = Map.new(paper, &{&1.version_id, &1})
+
+    live_rows = Enum.map(live, &live_row(&1, regime, paper_by_id, down))
+
+    live_now_ids =
+      live_rows
+      |> Enum.filter(& &1.record.live?)
+      |> MapSet.new(& &1.record.source_version_id)
+
+    live_cells_by_source =
+      Enum.group_by(live_rows, & &1.record.source_version_id, & &1.live_cell)
+
+    paper_rows =
+      paper
+      |> Enum.reject(&MapSet.member?(live_now_ids, &1.version_id))
+      |> Enum.map(fn rec ->
+        cell = Eligibility.cell_for(rec.cells, regime, rec)
+
+        # Every live copy of this version (re-promotions), each checked on
+        # its own; never pooled.
+        cell =
+          live_cells_by_source
+          |> Map.get(rec.version_id, [])
+          |> Enum.reduce(cell, fn live_cell, acc -> acc |> cross(live_cell) |> elem(0) end)
+
+        %{record: Map.drop(rec, [:report, :cells]), cell: cell, level: cell.level}
+      end)
+      |> Enum.map(&Map.put(&1, :action, Rules.action(:paper, &1.level)))
+
+    all_cells =
+      Enum.map(paper_rows, & &1.cell) ++ Enum.map(live_rows, & &1.live_cell)
+
+    %{
+      regime: regime,
+      regime_session_date: regime_session_date(sources),
+      live_fills: live_fills,
+      rules_version: Rules.version(),
+      rules_fingerprint: Rules.fingerprint(),
+      built_at: built_at,
+      health: health,
+      warnings: warnings(sources, down, built_at),
+      live:
+        if(live_up?,
+          do: Enum.sort_by(live_rows, &{not &1.record.live?, level_rank(&1.level) * -1})
+        ),
+      changes: if(live_up?, do: Enum.filter(live_rows, &(&1.action == :consider_pausing))),
+      candidates: paper_rows |> Enum.filter(&(&1.action in [:candidate, :watch])) |> sort_rows(),
+      not_listed: Enum.count(paper_rows, &is_nil(&1.action)),
+      screening: Eligibility.screening_summary(all_cells)
+    }
+  end
+
+  defp live_row(rec, regime, paper_by_id, down) do
+    live_cell = Eligibility.cell_for(rec.cells, regime, rec)
+    source = rec.source_version_id && Map.get(paper_by_id, rec.source_version_id)
+    paper_cell = source && Eligibility.cell_for(source.cells, regime, source)
+    {paper_cell, live_cell} = cross(paper_cell, live_cell)
+    level = decision_level(paper_cell, live_cell)
+    unresolved = source_unavailable(rec, source, down)
+    diverging = diverging(paper_cell, live_cell)
+
+    action =
+      cond do
+        not rec.live? -> nil
+        unresolved -> nil
+        rec[:active] != true -> nil
+        diverging && Rules.action(:live, level) == :keep -> nil
+        true -> Rules.action(:live, level)
+      end
+
+    notes =
+      Enum.reject(
+        [
+          unresolved,
+          diverging,
+          (rec.live? and rec[:active] == nil) &&
+            "activity unknown (trading_live reports none for a strategy without trades)"
+        ],
+        &(&1 in [nil, false])
+      )
+
+    %{
+      record: Map.drop(rec, [:closes, :cells]),
+      source: source && Map.drop(source, [:report, :cells]),
+      live_cell: live_cell,
+      paper_cell: paper_cell,
+      level: level,
+      action: action,
+      diverging?: is_binary(diverging),
+      notes: notes
+    }
+  end
+
+  # Paper positive, live negative in this regime (raw means, any sample
+  # size from :divergence_min_live_closes): a note, or nil.
+  defp diverging(%Cell{regime_mean: p} = paper, %Cell{regime_mean: l} = live)
+       when is_number(p) and is_number(l) and p > 0 and l < 0 do
+    if live.closes >= Rules.get(:divergence_min_live_closes) do
+      "diverging: paper #{paper.app} mean #{Float.round(p * 1.0, 3)} (#{paper.closes} closes) " <>
+        "but live mean #{Float.round(l * 1.0, 3)} (#{live.closes} closes); live is not " <>
+        "confirming paper, so no keep"
+    end
+  end
+
+  defp diverging(_paper, _live), do: nil
+
+  # Why the paper record of a live strategy could not be read, or nil.
+  defp source_unavailable(%{source_version_id: nil}, _source, _down), do: nil
+  defp source_unavailable(_rec, %{} = _source, _down), do: nil
+
+  defp source_unavailable(rec, nil, down) do
+    candidates = if rec[:source_app], do: [rec.source_app], else: @paper_apps
+
+    case Enum.filter(candidates, &MapSet.member?(down, &1)) do
+      [] -> nil
+      apps -> "paper record unavailable: #{Enum.join(apps, ", ")} down; no suggestion"
+    end
+  end
+
+  defp warnings(sources, down, built_at) do
+    regime_date = regime_session_date(sources)
+    as_of = built_at |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
+
+    [
+      MapSet.member?(down, :trading_live) &&
+        "trading_live is down: what is live now is unknown, and paper candidates " <>
+          "may include versions already live",
+      (paper_down = Enum.filter(@paper_apps, &MapSet.member?(down, &1))) != [] &&
+        "paper sources down: #{Enum.join(paper_down, ", ")}; their versions are not screened",
+      (match?(%Date{}, regime_date) and Date.diff(as_of, regime_date) > @stale_regime_days) &&
+        "regime label is from session #{regime_date}, #{Date.diff(as_of, regime_date)} days " <>
+          "before this snapshot: it may be stale"
+    ]
+    |> Enum.filter(&is_binary/1)
+  end
+
+  defp regime_session_date(sources) do
+    case Map.get(sources, :trading_signal) do
+      {:ok, %{session_date: %Date{} = d}} -> d
+      _ -> nil
+    end
+  end
+
+  @doc "A plan for every label: the primary is `build/3` for the last known one."
+  def alternatives(sources, opts \\ []),
+    do: Map.new(labels(), &{&1, build(sources, &1, opts)})
+
+  @doc "Per-source status, for the top of the page."
+  def health(sources) do
+    Enum.map(TradingPortfolio.Sources.apps(), fn app ->
+      case Map.get(sources, app) do
+        {:ok, _} -> %{app: app, status: :ok, error: nil}
+        {:error, reason} -> %{app: app, status: :down, error: format_error(reason)}
+        nil -> %{app: app, status: :down, error: "not fetched"}
+      end
+    end)
+  end
+
+  # --- records --------------------------------------------------------
+
+  defp paper_records(sources) do
+    for app <- @paper_apps,
+        {:ok, %{records: recs}} <- [Map.get(sources, app)],
+        rec <- recs,
+        rec.stage in Rules.get(:paper_stages) do
+      cells = if rec.report, do: Eligibility.from_report(rec.report), else: %{}
+      Map.put(rec, :cells, cells)
+    end
+  end
+
+  @doc "The trading_live fill samples a plan can rest on."
+  def live_fill_options, do: [:all, :real]
+
+  defp live_records(sources, live_fills) when live_fills in [:all, :real] do
+    case Map.get(sources, :trading_live) do
+      {:ok, %{records: recs}} ->
+        Enum.map(recs, fn rec ->
+          rec
+          |> Map.put(:r_unit, :stop_distance)
+          |> Map.put(:cells, Eligibility.from_closes(live_sample(rec[:closes] || [], live_fills)))
+        end)
+
+      _ ->
+        []
+    end
+  end
+
+  defp cross(%Cell{} = p, %Cell{} = l), do: Eligibility.cross_check(p, l)
+  defp cross(p, l), do: {p, l}
+
+  defp decision_level(nil, live), do: live.level
+
+  defp decision_level(paper, live) do
+    live_full? = Eligibility.meets_floor?(live.closes, live.sessions)
+
+    cond do
+      conflict?(paper) -> :thin
+      live_full? and paper.level == :thin -> live.level
+      live_full? -> Enum.min_by([paper.level, live.level], &level_rank/1)
+      true -> paper.level
+    end
+  end
+
+  defp conflict?(%Cell{sign_conflict?: conflict?}), do: conflict?
+
+  @doc false
+  def level_rank(:strong), do: 3
+  def level_rank(:leaning), do: 2
+  def level_rank(:negative), do: 0
+  def level_rank(:thin), do: 1
+
+  defp sort_rows(rows),
+    do: Enum.sort_by(rows, &{-level_rank(&1.level), -((&1.cell.lcb95_adjusted || -1.0e9) * 1.0)})
+
+  defp format_error(r) when is_binary(r), do: r
+  defp format_error(r), do: inspect(r)
+
+  defp live_sample(closes, :all), do: closes
+  defp live_sample(closes, :real), do: Enum.reject(closes, & &1.simulated?)
+end

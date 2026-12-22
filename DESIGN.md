@@ -1,0 +1,132 @@
+# Design System — "Dark Pool" Terminal
+
+Trading Portfolio reuses the "Dark Pool" theme defined for Trading
+Dashboard verbatim (`../trading_dashboard/DESIGN.md` is the canonical
+source of truth for the rationale), the same way `trading_signal` and
+`trading_backtest` do, so every app in the `ibkrpubsub` system reads as one
+terminal. This file is a pointer, the shared rules in short, and the notes
+specific to this app. If the two drift, treat Trading Dashboard's copy as
+authoritative and port changes here.
+
+`assets/css/app.css` is `trading_signal`'s file with only the `@source`
+path changed; the `dark_pool` theme block is byte-identical to every
+sibling's. `TradingCore.UI.Tokens` owns any badge colour that two apps
+must agree on (e.g. lifecycle stages); use it rather than a local copy.
+
+## Shared rules (short form)
+
+- **One dark theme**, hardcoded: `data-theme="dark_pool"` in
+  `root.html.heex`. No light theme, no toggle.
+- **Two fonts.** `Oswald` for words (headings, nav, labels, badges),
+  uppercase with wide tracking. `JetBrains Mono` (`.font-data`) for every
+  number, timestamp, id and payload.
+- **Colour from theme tokens only** (`primary` amber, `info` cyan,
+  `success` green, `error` red, `warning` amber; `base-100/200/300` darkest
+  is 300). `--color-long` / `--color-short` for trade direction, never
+  conflated with gain/loss.
+- **Hard edges, borders not shadows.** No `rounded-lg`, no `shadow-*`.
+  Grouped cells use the `gap-px bg-base-300` seam.
+- **Badges are bordered rectangles**: `px-1.5 py-0.5 border text-[11px]
+  uppercase tracking-wide`, border and text coloured together.
+- **Motion only for liveness** (`.signal-dot`, `.row-flash`).
+- **One navbar**, `Layouts.trading_navbar/1`: square mark, `Trading://`
+  wordmark.
+
+## What is specific to this app
+
+This is an advisory screen read once before the open, not a live monitor.
+Its job is to make three things impossible to misread.
+
+### 1. Nothing here changes anything
+
+The navbar's right-hand slot, where siblings show a hub connection
+indicator, permanently shows an `Advisory · read-only` chip in `info`
+cyan. Never put a button on this app that sounds like an action on another
+system ("Activate", "Pause", "Promote", "Resize"). Suggestions are text:
+`keep`, `consider pausing`, `candidate`, `watch`. A capital control
+recalculates the page only; label any what-if field "not saved".
+
+### 2. Evidence levels have fixed colours
+
+| Level | Badge classes | Meaning |
+|---|---|---|
+| Strong | `border-success/40 text-success bg-success/10` | full sample, `lcb95_adjusted > 0` |
+| Leaning | `border-info/40 text-info bg-info/10`, plus a muted `exploratory` suffix wherever it is offered for capital | full sample, shrunk mean > 0 |
+| Thin | `border-base-content/20 text-base-content/50` | not enough evidence, or capped |
+| Negative | `border-error/40 text-error bg-error/10` | full sample, shrunk mean <= 0 |
+
+Leaning is deliberately cyan, not amber: amber (`primary`/`warning`) means
+"needs your attention" in this workspace, and a Leaning strategy needs
+none. A `fragile` flag (turns negative without its best 3 sessions) is a
+`warning` badge next to the level, never a replacement for it.
+
+Actions use the same shape: `keep` success, `consider pausing` error,
+`candidate` success outline, `watch` info outline. "No suggestion" renders
+as a muted `—`, never as an empty cell.
+
+### 3. Words that are reserved
+
+- **Never use "edge"** as a label, badge or heading. It is reserved for
+  positive realised performance. Source fields named `regime_edge` are
+  shown as "regime evidence".
+- Every capital figure is labelled **"simulated from past results"** and is
+  never annualised.
+- E(R) always carries its app's unit (`stop distance`, `premium at risk`,
+  `stop % of gross`). R is never compared, ranked or averaged across apps:
+  no column of R values mixes apps. Cross-app ranking is in dollars only.
+- Every strategy row shows its **full `version_id`** (`font-data`,
+  `text-[11px]`, selectable, not truncated) and its source app.
+
+### Page order
+
+Source health → today's plan → capital view → alternatives by regime →
+changes since yesterday → track record. Source health is first because a
+missing source changes how everything under it should be read: a source
+that is down or stale renders as an `error` bordered strip naming the
+source and what is missing, above the plan, never as a footnote.
+
+### Paper · Live · Combined
+
+Every live strategy row shows three columns, in this order: **Paper** (its
+source version's record), **Live** (its trading_live record) and
+**Combined** (the level and suggestion drawn from both). Paper and Live
+are never merged into one mean, because R units differ across apps;
+Combined is the decision, and its column states the rule in `font-data`
+on hover. When paper is positive and live is negative, the row carries a
+`warning` bordered **DIVERGING** badge and the live figure is shown in
+`error`, whatever the sample size; such a row never shows "keep".
+
+### Real fills / All fills toggle
+
+The Live now section header carries a two-state toggle, **All fills** |
+**Real fills**, as a bordered segmented control (hard edges, `font-data`,
+the active segment in `primary`). All fills (real + simulated
+trading_live fills) is the default because it is the larger sample; Real
+fills recomputes every live level from broker fills only. The toggle
+changes only trading_live evidence, never paper records, and the current
+choice is printed beside every live level ("all fills" / "real fills") so
+a screenshot can't be misread. It maps to `live_fills` on `get_plan`.
+
+### Empty states are answers
+
+"No changes" and "Nothing fits" are normal results. They use the shared
+empty-state shape (30%-opacity icon in `primary`, uppercase heading, muted
+`font-data` subtext), but the heading states the answer ("No changes
+suggested for normal|up") rather than an absence ("No data").
+
+### Now and Target
+
+Capital is shown as two columns side by side, **Now** and **Target**, with
+identical row order so differences line up. A strategy that only fits at
+Target shows the capital at which it starts to fit, in `font-data`.
+
+## When adding a new screen
+
+1. Wrap in `Layouts.app`.
+2. Headings and labels: `Oswald`, uppercase, tracking-wide.
+3. Any number, id, timestamp or regime label: `font-data`.
+4. Evidence level or action: the badge classes above, nothing else.
+5. New colour need: extend the `dark_pool` theme block (and tell the other
+   apps), never inline a hex.
+6. No rounded corners, no shadows, borders only.
+7. Nothing that looks like a command to another app.
