@@ -3,7 +3,7 @@ defmodule TradingPortfolio.Capital.Selection do
   Choose the set of strategies to run together at one capital. Pure.
 
   1. Each sized strategy is converted to expected net dollars per session
-     from its shrunk mean, with costs recalculated at its size, and to a
+     from its blended mean, with costs recalculated at its size, and to a
      lower bound from `lcb95_adjusted`.
   2. Rank by the lower bound per dollar of peak capital used (from its own
      real trades' overlap), not by raw E(R).

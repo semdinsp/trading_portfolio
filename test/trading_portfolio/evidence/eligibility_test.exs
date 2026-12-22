@@ -64,9 +64,11 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
       assert cell.level == :leaning
     end
 
-    test "negative shrunk mean is Negative" do
+    test "negative blended mean is Negative" do
       cs = closes(12, 2, fn _, _ -> -0.3 end)
-      assert Eligibility.from_closes(cs)[@regime].level == :negative
+      cell = Eligibility.from_closes(cs)[@regime]
+      assert cell.level == :negative
+      assert Enum.any?(cell.reasons, &(&1 =~ "blended mean"))
     end
   end
 

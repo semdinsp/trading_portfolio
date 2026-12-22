@@ -1165,8 +1165,12 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         "font-data text-[11px]",
         if(@danger, do: "text-error", else: "text-base-content/70")
       ]}>
-        {@cell.closes} closes / {@cell.sessions} sessions · mean
-        <.signed value={@cell.regime_mean} force={if @danger, do: "error"} /> · shrunk
+        {@cell.closes} closes / {@cell.sessions} sessions ·
+        <span title="average net R per session in this regime">mean</span>
+        <.signed value={@cell.regime_mean} force={if @danger, do: "error"} /> ·
+        <span title="this regime's mean blended with the strategy's mean across all regimes, weighted by sessions: 10 sessions here count as much as the overall mean">
+          blended
+        </span>
         <.signed value={@cell.shrunk_mean} force={if @danger, do: "error"} /> · lcb
         <.signed value={@cell.lcb95_adjusted} force={if @danger, do: "error"} />
       </div>
