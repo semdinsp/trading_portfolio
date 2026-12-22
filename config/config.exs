@@ -22,6 +22,11 @@ config :app_status,
 # (runtime.exs), like trading_risk's :hub_node.
 config :trading_portfolio, :hub_node, :"trading_hub@m6-mini.local"
 
+# Phone alerts (TradingPortfolio.Alerts) through :notifier, delivered by this
+# app's Oban (notifications queue). Credentials are read in runtime.exs.
+config :notifier, mode: :oban
+config :trading_portfolio, :alerts_enabled, true
+
 # Configure the endpoint
 config :trading_portfolio, TradingPortfolioWeb.Endpoint,
   url: [host: "localhost"],
@@ -84,7 +89,8 @@ config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 # other apps; writes only this app's own snapshots and regime checks.
 config :trading_portfolio, Oban,
   repo: TradingPortfolio.Repo,
-  queues: [schedule: 1],
+  # notifications: the :notifier library's delivery jobs (TradingPortfolio.Alerts).
+  queues: [schedule: 1, notifications: 2],
   plugins: [
     # Keep a week of job history, to see whether the morning runs happened.
     {Oban.Plugins.Pruner, max_age: 8 * 24 * 60 * 60},

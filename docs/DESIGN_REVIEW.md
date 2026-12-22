@@ -207,7 +207,58 @@ phase 3; capital is phase 2.
    full version_id (level or suggestion changed, new, no longer listed).
    A rules-version change between the two is called out, because a
    difference may come from the rules rather than new results.
-6. **Track record is a placeholder marked unproven** until phase 4.
+6. **Track record is a placeholder marked unproven** until phase 4
+   (done: see below).
 7. **No sign-in on the page**, like the sibling dev apps; it shows only
    data this app already reads with read-only tokens, and no control on
    it can change anything outside the page.
+
+## Phase 4: track record and morning alert decisions
+
+1. **Two append-only tables**, one row per session each: `stored_plans`
+   (written at 08:45: the morning label's plan, rules version and
+   fingerprint, and the capital set at Now, Target and every preset) and
+   `session_results` (written once after measuring). Triggers refuse
+   UPDATE and foreign keys restrict deletes, so neither can be edited. No
+   plan is stored from a snapshot taken at or after 09:30 ET (enforced
+   in `TrackRecord.plan_attrs/3`): a missed 08:45 means no result for
+   that session, never a plan built with hindsight. A day with no plan
+   (no regime label, or after the open) gets a short alert saying so.
+2. **The judged plan is the 08:45 one**, even when the label switches at
+   09:31-09:45. The switch is shown and alerted, but judging the plan the
+   app could make before the open is the honest test.
+3. **One currency: the same dollars at risk per trade.** Each trade counts
+   as its net R x (Now capital x trading_live's risk-per-trade limit), for
+   all four results. The question is whether the app picks the right
+   strategies; comparing the plan at its own sizes with trading_live's
+   one-contract sizes would mostly measure size. Dollars at the plan's
+   own sizes (after costs) and trading_live's actual dollars are stored
+   beside it for reference, not judged.
+4. **Measured at the next session's close.** In the snapshot on
+   2026-12-22, 819 of 827 trading_live trades closed the same day, but 8
+   were held 1 to 13 days, and trades belong to the session they were
+   entered in (as in every evidence count). Measuring the same afternoon
+   would lose those for good; one session later loses almost none. Today
+   is shown as provisional, computed on the page and never stored.
+5. **Only trading_live can be measured.** The paper apps serve
+   aggregates, not trades, so eligible paper candidates are named in the
+   notes as not measured instead of being estimated.
+6. **Not counted:** a plan built while trading_live was down (nothing
+   could be sized) is stored and measured but left out of the 20 and the
+   totals, with the reason shown. trading_live down at 16:15 leaves the
+   session for the next close.
+7. **"Unproven" until 20 counted sessions and ahead of all three in
+   total**, as the brief asks. Each shortfall is named (sessions so far,
+   or which alternative it is not ahead of, and by how much). When the
+   Now set holds every eligible strategy, following the plan and
+   everything eligible are identical; that is not "ahead", and the
+   reason says they are identical rather than showing a $0 shortfall.
+   "Actually live" includes trading_live's simulated fills, consistent
+   with decision 9 above (simulated strategies count as running).
+8. **Morning alert through `notifier`,** Telegram only (`:info`), via this
+   app's Oban `notifications` queue, like the other apps' notifier setup
+   but using Oban since this app has it. It sends the label, running
+   strategies (with consider-pausing ones by name and full version_id),
+   the Now capital set with full version_ids, paper candidate count and
+   the verdict. A failed send is logged and never fails the snapshot.
+   A second alert is sent only when the label switches after the open.

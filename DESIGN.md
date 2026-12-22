@@ -99,6 +99,17 @@ trade direction keeps `--color-long` / `--color-short`. A DIVERGING row's
 live figures stay `error` whatever their sign (below). Counts, capital,
 sizes and risk budgets are not returns and stay uncoloured.
 
+### Track record
+
+The last section. Its badge is `unproven` (`warning`) until 20 counted
+sessions in which following the plan is ahead of all three alternatives;
+then `ahead of all three` (`success`). It never says the plan "works" or
+is better in general. Totals and each session's figures are returns, so they use
+`signed`. Today's row is tagged `provisional` (`info`) until it's stored
+after the next session's close; a session that isn't counted is muted
+and tagged `not counted` with its reason. The page always says that
+every trade counts at the same dollars at risk.
+
 ### Paper · Live · Combined
 
 Every live strategy row shows three columns, in this order: **Paper** (its

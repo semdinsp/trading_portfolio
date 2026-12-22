@@ -12,7 +12,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   import TradingPortfolioWeb.PortfolioComponents
 
-  alias TradingPortfolio.{Capital, Plan, PlanDiff, RegimeChecks, Schedule, Snapshots}
+  alias TradingPortfolio.{Capital, Plan, PlanDiff, RegimeChecks, Schedule, Snapshots, TrackRecord}
 
   # What a down source takes away, for the strip at the top.
   @missing %{
@@ -123,6 +123,10 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       prev_sources: prev && Snapshots.sources(prev),
       check: RegimeChecks.for_date(today)
     )
+    |> then(fn s ->
+      track = TrackRecord.record(today: today, run: run, sources: s.assigns.sources)
+      assign(s, track: track)
+    end)
     |> recompute()
   end
 
@@ -992,14 +996,12 @@ defmodule TradingPortfolioWeb.PortfolioLive do
           <%!-- 6. Track record --%>
           <.panel id="track-record" title="Track record" icon="hero-chart-bar">
             <:aside>
-              <.tag color="warning">unproven</.tag>
+              <.tag :if={@track.summary.status == :beats_all} color="success">
+                ahead of all three
+              </.tag>
+              <.tag :if={@track.summary.status == :unproven} color="warning">unproven</.tag>
             </:aside>
-            <.answer heading="Unproven" icon="hero-scale">
-              The track record starts in phase 4: each plan is stored before the open and
-              compared after the close with what was actually live, everything eligible
-              switched on equally, and nothing on. It stays unproven until 20 sessions in
-              which following the plan beats all three.
-            </.answer>
+            <.track_record track={@track} />
           </.panel>
         <% end %>
       </div>
@@ -1008,6 +1010,138 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   end
 
   # --- small components ----------------------------------------------
+
+  attr :track, :map, required: true
+
+  defp track_record(assigns) do
+    assigns = assign(assigns, s: assigns.track.summary)
+
+    ~H"""
+    <div class="space-y-3" id="track-record-body">
+      <.answer
+        heading={if @s.status == :beats_all, do: "Ahead of all three", else: "Unproven"}
+        icon="hero-scale"
+      >
+        <span :if={@s.status == :unproven} id="track-reasons">
+          {Enum.join(@s.reasons, "; ")}.
+        </span>
+        <span :if={@s.status == :beats_all}>
+          Following the plan is ahead of what was actually live, everything eligible switched on
+          equally, and nothing on, over {@s.sessions} sessions.
+        </span>
+        Each plan is stored before the open and judged at Now. Every trade counts at the same
+        dollars at risk, so this compares which strategies were on, not their size. "Actually
+        live" includes trading_live's simulated fills, like the running strategies above.
+      </.answer>
+
+      <div :if={@s.sessions > 0} class="overflow-x-auto">
+        <table class="w-full text-xs" id="track-totals">
+          <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
+            <tr class="border-b border-base-300">
+              <th class="text-left py-1 pr-3">Over {@s.sessions} sessions</th>
+              <th class="text-right py-1 pr-3">Total</th>
+              <th class="text-right py-1">Per session</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              :for={
+                {key, label} <- [
+                  plan: "Following the plan",
+                  actual: "Actually live",
+                  equal: "Everything eligible, equally",
+                  nothing: "Nothing on"
+                ]
+              }
+              id={"track-total-#{key}"}
+              class="border-b border-base-300/60"
+            >
+              <td class="py-1.5 pr-3">{label}</td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed value={@s.totals[key]} format={:usd2} />
+              </td>
+              <td class="py-1.5 text-right">
+                <.signed value={@s.per_session[key]} format={:usd2} />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div :if={@track.results != [] or @track.provisional} class="overflow-x-auto">
+        <table class="w-full text-xs" id="track-sessions">
+          <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
+            <tr class="border-b border-base-300">
+              <th class="text-left py-1 pr-3">Session</th>
+              <th class="text-left py-1 pr-3">Planned for</th>
+              <th class="text-right py-1 pr-3">Plan</th>
+              <th class="text-right py-1 pr-3">Actually live</th>
+              <th class="text-right py-1 pr-3">Eligible, equally</th>
+              <th class="text-right py-1 pr-3">Trades</th>
+              <th class="text-left py-1">Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              :if={@track.provisional}
+              id="track-provisional"
+              class="border-b border-base-300/60 text-base-content/70"
+            >
+              <td class="py-1.5 pr-3 font-data">
+                {@track.provisional.session_date}
+                <.tag color="info">provisional</.tag>
+              </td>
+              <td class="py-1.5 pr-3 font-data">{@track.stored_today.regime_label}</td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed value={@track.provisional.plan_usd} format={:usd2} />
+              </td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed value={@track.provisional.actual_usd} format={:usd2} />
+              </td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed value={@track.provisional.equal_usd} format={:usd2} />
+              </td>
+              <td class="py-1.5 pr-3 text-right font-data">
+                {@track.provisional.trades["session"]}
+              </td>
+              <td class="py-1.5 text-[11px]">
+                final after the next session's close, once overnight trades have closed
+              </td>
+            </tr>
+            <tr
+              :for={r <- Enum.take(@track.results, 30)}
+              id={"track-#{r.session_date}"}
+              class={["border-b border-base-300/60", !r.counted && "text-base-content/50"]}
+            >
+              <td class="py-1.5 pr-3 font-data">{r.session_date}</td>
+              <td class="py-1.5 pr-3 font-data">{@track.labels[r.session_date]}</td>
+              <td class="py-1.5 pr-3 text-right"><.signed value={r.plan_usd} format={:usd2} /></td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed value={r.actual_usd} format={:usd2} />
+              </td>
+              <td class="py-1.5 pr-3 text-right"><.signed value={r.equal_usd} format={:usd2} /></td>
+              <td class="py-1.5 pr-3 text-right font-data">{r.trades["session"]}</td>
+              <td class="py-1.5 text-[11px]">
+                <.tag :if={!r.counted} color="warning">not counted</.tag>
+                {Enum.join(r.notes, "; ")}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p
+        :if={@track.results == [] and is_nil(@track.provisional)}
+        class="text-xs text-base-content/60"
+        id="track-empty"
+      >
+        Nothing measured yet. Each trading day's plan is stored at 08:45 and measured after the
+        next session's close.
+        <span :if={is_nil(@track.stored_today)}>No plan is stored for today yet.</span>
+      </p>
+    </div>
+    """
+  end
 
   attr :cell, :any, required: true
   attr :danger, :boolean, default: false

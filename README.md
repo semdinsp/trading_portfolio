@@ -46,9 +46,47 @@ missed run is flagged at the top of the page, not replayed.
 
 | Time (ET) | What |
 |---|---|
-| 08:45 | Snapshot every source (`pre_open`). The page shows the plan for the last known label and an alternative for every other label. |
-| 09:31-09:45, each minute | Once trading_signal has evaluated today's label: `confirmed`, or `switched` (that label's alternative becomes the plan). At 09:45 without one: `unconfirmed`. |
-| 16:15 | Snapshot every source again (`post_close`), for the track record. |
+| 08:45 | Snapshot every source (`pre_open`). The page shows the plan for the last known label and an alternative for every other label. That plan is **stored for the track record** (at Now, Target and every preset, with the rules version) and the **morning alert** goes to Telegram. |
+| 09:31-09:45, each minute | Once trading_signal has evaluated today's label: `confirmed`, or `switched` (that label's alternative becomes the plan, and an alert says so). At 09:45 without one: `unconfirmed`. |
+| 16:15 | Snapshot every source again (`post_close`), then **measure every earlier session's stored plan** and store its result. |
+
+## Track record
+
+Is following the plan worth it? Each session's 08:45 plan is stored and
+never edited, then measured once, at the next session's 16:15, so trades
+held overnight still count. Until then the page shows today as
+provisional. Four results are compared:
+
+- following the plan (the Now capital set);
+- what was actually live (every trading_live strategy that traded, real
+  and simulated fills, as for running strategies);
+- everything eligible, switched on equally;
+- nothing on.
+
+Every trade counts at the same dollars at risk (Now capital x
+trading_live's risk-per-trade limit), so the comparison is about which
+strategies were on, not position size; dollars at the plan's own sizes
+are kept beside it. Only trading_live serves trade-level results, so
+eligible paper candidates are listed as not measured. The verdict is
+**unproven** until 20 counted sessions in which following the plan is
+ahead of all three in total. A session whose plan was built while
+trading_live was down is stored but not counted. No plan is stored from a
+snapshot taken at or after 09:30 ET, and a day with no plan (for example
+no regime label at 08:45) is alerted and doesn't count.
+
+## Morning alert
+
+Through the `notifier` library (semdinsp/elixir-notifier), Telegram only,
+delivered by this app's Oban (`notifications` queue). Set the same
+variables as the other trading apps in `.env`:
+
+| Env var | What |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | the bot token |
+| `TELEGRAM_CHAT_ID` | the chat to send to |
+
+Without them the alert is skipped with a logged warning; nothing else
+changes. Alerts are off in tests.
 
 ## Source tokens (read-only)
 
@@ -80,7 +118,7 @@ mix portfolio.token "claude code"         # a read-only token for this app's /mc
 
 MCP (all tools read-only, `mcp:read`): `get_rules`, `get_source_health`,
 `get_plan`, `get_capital_plan` (Now, Target and presets; simulated from past
-results).
+results), `get_track_record` (the verdict, totals and each session's result).
 
 ```bash
 claude mcp add --transport http trading-portfolio http://localhost:4011/mcp \

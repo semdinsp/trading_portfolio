@@ -28,6 +28,16 @@ end
 config :trading_portfolio, TradingPortfolioWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4011"))]
 
+# Telegram credentials for TradingPortfolio.Alerts (from .env in dev), the
+# same variables as the other trading apps. Without them a send is skipped
+# with a logged warning. Never read in test: a shell that sourced .env would
+# otherwise send real alerts from the test suite.
+if config_env() != :test do
+  config :notifier,
+    telegram_bot_token: System.get_env("TELEGRAM_BOT_TOKEN"),
+    telegram_chat_id: System.get_env("TELEGRAM_CHAT_ID")
+end
+
 # Source apps. Defaults live in config.exs; any of these env vars overrides
 # one. Tokens must be READ-ONLY: mint them with read scopes only on each
 # app's /settings page (mcp:read; strategies:read for trading_system and
