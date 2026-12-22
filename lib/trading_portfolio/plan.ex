@@ -124,12 +124,14 @@ defmodule TradingPortfolio.Plan do
     {paper_cell, live_cell} = cross(paper_cell, live_cell)
     level = decision_level(paper_cell, live_cell)
     unresolved = source_unavailable(rec, source, down)
+    diverging = diverging(paper_cell, live_cell)
 
     action =
       cond do
         not rec.live? -> nil
         unresolved -> nil
         rec[:active] != true -> nil
+        diverging && Rules.action(:live, level) == :keep -> nil
         true -> Rules.action(:live, level)
       end
 
@@ -137,6 +139,7 @@ defmodule TradingPortfolio.Plan do
       Enum.reject(
         [
           unresolved,
+          diverging,
           (rec.live? and rec[:active] == nil) &&
             "activity unknown (trading_live reports none for a strategy without trades)"
         ],
@@ -150,9 +153,23 @@ defmodule TradingPortfolio.Plan do
       paper_cell: paper_cell,
       level: level,
       action: action,
+      diverging?: is_binary(diverging),
       notes: notes
     }
   end
+
+  # Paper positive, live negative in this regime (raw means, any sample
+  # size from :divergence_min_live_closes): a note, or nil.
+  defp diverging(%Cell{regime_mean: p} = paper, %Cell{regime_mean: l} = live)
+       when is_number(p) and is_number(l) and p > 0 and l < 0 do
+    if live.closes >= Rules.get(:divergence_min_live_closes) do
+      "diverging: paper #{paper.app} mean #{Float.round(p * 1.0, 3)} (#{paper.closes} closes) " <>
+        "but live mean #{Float.round(l * 1.0, 3)} (#{live.closes} closes); live is not " <>
+        "confirming paper, so no keep"
+    end
+  end
+
+  defp diverging(_paper, _live), do: nil
 
   # Why the paper record of a live strategy could not be read, or nil.
   defp source_unavailable(%{source_version_id: nil}, _source, _down), do: nil

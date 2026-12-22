@@ -48,9 +48,13 @@ capital view's overlap replay can't be computed yet (see
    pooled. The decision uses the paper record's level until the live
    record meets the floor, then the more conservative of the two
    (Strong > Leaning > Negative). A sign disagreement with 20+ closes on
-   both sides caps both at Thin first. *Please confirm.* The alternative,
-   "live record only, once it has a full sample", is one line in
-   `Plan.decision_level/2`.
+   both sides caps both at Thin first. Confirmed 2026-12-21, with two
+   additions: the plan shows **Paper, Live and Combined** separately for
+   every live strategy (Combined is the decision, not a merged mean), and
+   **paper positive / live negative is never "keep"** once live has 5
+   closes in the regime, at any sample size below the floor (rules
+   v2026-12-21.3, `divergence_min_live_closes`). Live evidence uses all
+   fills by default, with a Real fills toggle (`live_fills`).
 5. **"Promoted" is `test_portfolio`.** All three paper apps use
    `discovery | quarantine | test_portfolio | retired`. Screened stages are
    quarantine and test_portfolio.

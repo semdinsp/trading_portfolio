@@ -7,8 +7,8 @@ defmodule TradingPortfolio.RulesTest do
   # Rules.version/0 and update both pins together: stored plans name the
   # version that produced them.
   test "rules are pinned to their version" do
-    assert Rules.version() == "2026-12-21.2"
-    assert Rules.fingerprint() == "66ae73e9402c273c"
+    assert Rules.version() == "2026-12-21.3"
+    assert Rules.fingerprint() == "b12b5ba341f85ae7"
   end
 
   test "the action table" do

@@ -10,7 +10,7 @@ defmodule TradingPortfolio.Rules do
   page: "no changes" and "nothing fits" are normal answers.
   """
 
-  @version "2026-12-21.2"
+  @version "2026-12-21.3"
 
   @params %{
     # A cell (version x entry regime) needs both before it can be anything
@@ -36,7 +36,12 @@ defmodule TradingPortfolio.Rules do
     # session's own end-of-day label (regime_source "backfilled"), not
     # observed at entry. A report whose window starts earlier mixes them
     # into its entry buckets, so its cells are capped at Thin.
-    entry_labels_live_from: %{trading_system: ~D[2026-09-06]}
+    entry_labels_live_from: %{trading_system: ~D[2026-09-06]},
+    # Paper positive but live negative in the regime, with at least this
+    # many live closes: shown as diverging at any sample size, and never
+    # "keep" (live is not confirming paper). Above the sample floor the
+    # sign-conflict cap (Thin) applies as well.
+    divergence_min_live_closes: 5
   }
 
   @doc "The rules version stored with every suggestion."

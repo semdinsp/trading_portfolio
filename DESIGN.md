@@ -85,6 +85,17 @@ missing source changes how everything under it should be read: a source
 that is down or stale renders as an `error` bordered strip naming the
 source and what is missing, above the plan, never as a footnote.
 
+### Paper · Live · Combined
+
+Every live strategy row shows three columns, in this order: **Paper** (its
+source version's record), **Live** (its trading_live record) and
+**Combined** (the level and suggestion drawn from both). Paper and Live
+are never merged into one mean, because R units differ across apps;
+Combined is the decision, and its column states the rule in `font-data`
+on hover. When paper is positive and live is negative, the row carries a
+`warning` bordered **DIVERGING** badge and the live figure is shown in
+`error`, whatever the sample size; such a row never shows "keep".
+
 ### Real fills / All fills toggle
 
 The Live now section header carries a two-state toggle, **All fills** |

@@ -30,10 +30,20 @@ defmodule TradingPortfolio.PlanJSON do
               name: r.record.name,
               source_app: r.record.source_app,
               source_version_id: r.record.source_version_id,
+              # Three views, never pooled: R units differ across apps, so
+              # "combined" is the decision from both records, not a merged mean.
+              paper: cell(r.paper_cell),
+              live: cell(r.live_cell),
+              combined: %{
+                level: r.level,
+                action: r.action,
+                diverging: r.diverging?,
+                rule:
+                  "paper until live has the sample floor, then the more cautious of the two; " <>
+                    "a sign conflict caps at Thin; paper + / live - is never keep"
+              },
               level: r.level,
               action: r.action,
-              trading_live_record: cell(r.live_cell),
-              source_record: cell(r.paper_cell),
               notes: r.notes
             }
           end,

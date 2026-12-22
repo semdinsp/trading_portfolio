@@ -78,7 +78,14 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
         "  #{pad(r.level, 9)} #{pad(r.action || "-", 17)} #{r.version_id}  #{r.name}  (src #{r.source_app}/#{r.source_version_id})"
       )
 
-      for c <- [r.trading_live_record, r.source_record], c, do: info("      " <> cell(c))
+      if r.paper, do: info("      paper    " <> cell(r.paper))
+      info("      live     " <> cell(r.live))
+
+      info(
+        "      combined #{r.combined.level} -> #{r.combined.action || "no suggestion"}" <>
+          if(r.combined.diverging, do: "  [DIVERGING]", else: "")
+      )
+
       for n <- r.notes, do: info("      note: " <> n)
     end
 

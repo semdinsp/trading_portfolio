@@ -229,6 +229,28 @@ defmodule TradingPortfolio.PlanTest do
     assert [%{live_cell: %{closes: 24, level: :strong}}] = real_only.live
   end
 
+  test "paper positive, live negative below the floor: diverging and never keep" do
+    # 6 live closes: under the 20-close floor, so the level falls back to paper.
+    live = live_rec("L", live_closes("L", 3, -0.4))
+
+    plan =
+      Plan.build(
+        sources([paper("p-live", :promoted, report("p-live", 40, 20, 0.5, 0.3))], [live]),
+        @regime
+      )
+
+    [row] = plan.live
+    assert row.level == :strong
+    assert row.diverging?
+    assert row.action == nil
+    assert Enum.any?(row.notes, &(&1 =~ "not confirming paper"))
+
+    [json] = TradingPortfolio.PlanJSON.render(plan).live_now
+    assert json.paper.version_id == "p-live"
+    assert json.live.version_id == "L"
+    assert json.combined.diverging
+  end
+
     test "there is a plan for every label" do
     alts = Plan.alternatives(sources([], []))
     assert map_size(alts) == 9
