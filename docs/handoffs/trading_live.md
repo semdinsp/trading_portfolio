@@ -23,7 +23,9 @@ workarounds. Please don't change existing fields; bump
    (`is_nil(settings.deactivated_at)`). Today both are only available from
    `get_expectancy_by_regime_all` rows, so a strategy without rows has
    unknown activity, and `live` stays true after a deactivation (a
-   drawdown kill included), which reads as still running.
+   drawdown kill included), which reads as still running. Please add
+   `active` to `get_expectancy_by_regime_all`'s `strategies_without_rows`
+   entries too.
 
 Optional: a `since` (date) argument on `list_trades`, so a daily reader
 doesn't re-page full history within the 5 s tool budget.

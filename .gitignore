@@ -35,3 +35,6 @@ trading_portfolio-*.tar
 npm-debug.log
 /assets/node_modules/
 
+
+# Local env (source-app URLs and read-only tokens). Never commit.
+.env

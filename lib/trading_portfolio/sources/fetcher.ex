@@ -172,7 +172,14 @@ defmodule TradingPortfolio.Sources.Fetcher do
           {:error, "#{app} #{path}: no total_count in response"}
 
         total when seen >= total or rows == [] ->
-          {:ok, acc |> Enum.reverse() |> Enum.concat()}
+          all = acc |> Enum.reverse() |> Enum.concat()
+          unique = all |> Enum.uniq_by(&(&1["strategy_version_id"] || &1["id"])) |> length()
+
+          # Offset paging is not stable upstream (rows can shift between
+          # pages): a short count means something was skipped.
+          if unique < total,
+            do: {:error, "#{app} #{path}: read #{unique} of #{total} (rows moved while paging)"},
+            else: {:ok, all}
 
         _ ->
           paged(app, path, params, key, seen, acc, page + 1)

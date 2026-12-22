@@ -80,13 +80,11 @@ defmodule TradingPortfolio.Snapshots do
   `%{app => {:ok, data} | {:error, reason}}`, ready for `Plan.build/3`.
   """
   def sources(%Run{id: id}) do
-    # :safe refuses atoms the VM hasn't seen; in interactive (dev) code
-    # loading the modules that define the stored structs and keys may not
-    # be loaded yet after a restart.
-    Enum.each(
-      [TradingPortfolio.Evidence.Close, TradingPortfolio.Sources.Normalize],
-      &Code.ensure_loaded!/1
-    )
+    # :safe refuses atoms the VM hasn't seen. In interactive (dev) code
+    # loading, the modules that own the stored keys (e.g. Fetcher's
+    # :limits) may not be loaded after a restart, so load all of them.
+    {:ok, modules} = :application.get_key(:trading_portfolio, :modules)
+    Enum.each(modules, &Code.ensure_loaded!/1)
 
     SourceSnapshot
     |> where(run_id: ^id)
