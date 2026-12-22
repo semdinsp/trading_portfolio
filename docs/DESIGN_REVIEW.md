@@ -168,6 +168,11 @@ phase 3; capital is phase 2.
    no FX source (gap 7), so a CAD or DKK figure is not converted: the Now
    setting is used and a warning says so. trading_live `account_equity`
    more than 10% away from Now is warned.
+9. **Simulated trading_live strategies count as running** (decided
+   2026-12-22). Every active trading_live strategy is in the "live now"
+   section and can be sized, whether it trades real money (`mode: live`)
+   or simulated fills (`mode: simulated`); the mode is shown on every row
+   and in the capital set. Only a deactivation takes a strategy out.
 8. **Paper candidates can't be sized yet.** No paper app serves closed
    trades with size and dollars at risk; they are listed under "can't
    size" with the reason, never estimated. Closing that needs the

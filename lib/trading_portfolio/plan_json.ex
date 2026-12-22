@@ -28,6 +28,8 @@ defmodule TradingPortfolio.PlanJSON do
               app: :trading_live,
               version_id: r.record.version_id,
               name: r.record.name,
+              # :live = real money, :simulated = simulated fills; both count as running.
+              mode: r.record[:mode],
               source_app: r.record.source_app,
               source_version_id: r.record.source_version_id,
               # Three views, never pooled: R units differ across apps, so

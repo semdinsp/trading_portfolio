@@ -171,7 +171,10 @@ defmodule TradingPortfolio.Sources.Normalize do
         source_version_id: r["source_version_id"],
         source_app: source_app |> Map.get(r["id"]) |> app_atom(),
         active: Map.get(active, r["id"]),
-        live?: r["live"] == true and Map.get(active, r["id"]) != false,
+        # "Running" in trading_live, real money or simulated (decision
+        # 2026-12-22): only a deactivation stops it. `mode` says which.
+        live?: Map.get(active, r["id"]) != false,
+        mode: if(r["live"] == true, do: :live, else: :simulated),
         direction: r["direction"],
         asset_class: r["asset_class"],
         symbols: r["symbols"] || []

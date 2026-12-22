@@ -214,6 +214,17 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
       assert fresh.active == nil
     end
 
+    test "an active simulated strategy is running, marked simulated" do
+      [sim, real] =
+        Normalize.live_strategies(
+          [%{"id" => "s", "live" => false}, %{"id" => "r", "live" => true}],
+          [%{"strategy_id" => "s", "active" => true}, %{"strategy_id" => "r", "active" => true}]
+        )
+
+      assert {sim.live?, sim.mode} == {true, :simulated}
+      assert {real.live?, real.mode} == {true, :live}
+    end
+
     test "an evening UTC entry belongs to the New York session date" do
       fills = [
         %{
