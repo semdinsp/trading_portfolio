@@ -87,6 +87,15 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     refute html =~ "shrunk"
   end
 
+  test "alternatives explain every tag they can show", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    legend = view |> element("#alternatives #level-legend") |> render()
+    for word <- ~w(strong leaning thin negative fragile exploratory), do: assert(legend =~ word)
+    assert legend =~ "20+ closes, 10+ sessions"
+  end
+
   test "a zero or missing return is muted; DIVERGING forces red" do
     alias TradingPortfolioWeb.PortfolioComponents, as: PC
     assert render_component(&PC.signed/1, value: nil) =~ "text-base-content/50"

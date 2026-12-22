@@ -963,6 +963,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                 </tbody>
               </table>
             </div>
+            <.level_legend />
           </.panel>
 
           <%!-- 5. Changes since yesterday --%>
