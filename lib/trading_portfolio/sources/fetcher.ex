@@ -28,6 +28,18 @@ defmodule TradingPortfolio.Sources.Fetcher do
     |> Map.new(fn {:ok, pair} -> pair end)
   end
 
+  @doc """
+  trading_signal's live label only, without the last-session fallback:
+  the after-the-open check must not confirm from yesterday's label.
+  """
+  def current_regime do
+    guarded(fn ->
+      with {:ok, raw} <- McpClient.call(:trading_signal, "get_current_regime") do
+        Normalize.current_regime(raw)
+      end
+    end)
+  end
+
   @doc "Fetch one source. Any error from any call fails the whole source."
   def fetch(app) do
     started = System.monotonic_time(:millisecond)

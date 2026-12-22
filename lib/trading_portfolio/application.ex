@@ -12,6 +12,7 @@ defmodule TradingPortfolio.Application do
       TradingPortfolio.Repo,
       {DNSCluster, query: Application.get_env(:trading_portfolio, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: TradingPortfolio.PubSub},
+      {Oban, Application.fetch_env!(:trading_portfolio, Oban)},
       TradingPortfolio.MCP.CallGuard,
       # Binds no port: registers the transport the /mcp plug talks to,
       # riding on the Endpoint. Tests force it on (Plug.Test has no

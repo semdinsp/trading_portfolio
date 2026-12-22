@@ -1,0 +1,129 @@
+defmodule TradingPortfolio.ScheduleTest do
+  use TradingPortfolio.DataCase, async: false
+
+  alias TradingPortfolio.{RegimeChecks, Schedule, Snapshots}
+  alias TradingPortfolio.Fixtures
+
+  # December: New York is UTC-5. 2026-12-21 is a Monday.
+  defp ny(date, time), do: DateTime.new!(date, time, "America/New_York")
+  @monday ~D[2026-12-21]
+
+  defp current(label, opts \\ []),
+    do:
+      {:ok,
+       %{
+         label: label,
+         session_date: Keyword.get(opts, :session_date, @monday),
+         evaluated_at: Keyword.get(opts, :evaluated_at, ny(@monday, ~T[09:35:00])),
+         source: Keyword.get(opts, :source, :current)
+       }}
+
+  describe "trading days" do
+    test "weekdays that aren't NYSE holidays" do
+      assert Schedule.trading_day?(@monday)
+      refute Schedule.trading_day?(~D[2026-12-19]), "Saturday"
+      refute Schedule.trading_day?(~D[2026-12-25]), "Christmas"
+    end
+  end
+
+  describe "decide/3 after the open" do
+    defp at, do: ny(~D[2026-12-21], ~T[09:36:00])
+
+    test "same label as the morning plan: confirmed" do
+      assert {"confirmed", "normal|up", %DateTime{}} =
+               Schedule.decide("normal|up", current("normal|up"), at())
+    end
+
+    test "a different label: switched to it" do
+      assert {"switched", "stressed|down", _} =
+               Schedule.decide("normal|up", current("stressed|down"), at())
+    end
+
+    test "no label for today yet: wait until 09:45, then unconfirmed" do
+      none = {:error, "trading_signal returned no regime label"}
+      assert :wait = Schedule.decide("normal|up", none, at())
+
+      assert {"unconfirmed", "normal|up", nil} =
+               Schedule.decide("normal|up", none, ny(@monday, ~T[09:45:00]))
+    end
+
+    test "yesterday's label, the last-session fallback, or a pre-open evaluation never confirms" do
+      for c <- [
+            current("normal|up", session_date: ~D[2026-12-18]),
+            current("normal|up", source: :last_session),
+            current("normal|up", evaluated_at: ny(@monday, ~T[09:10:00]))
+          ] do
+        assert :wait = Schedule.decide("normal|up", c, at())
+      end
+    end
+  end
+
+  describe "pre_open/1 and confirm/1" do
+    test "pre_open stores a pre_open snapshot on a trading day, and skips a holiday" do
+      fetch = fn -> Fixtures.sources([]) end
+      Schedule.subscribe()
+
+      assert {:ok, run} = Schedule.pre_open(now: ny(@monday, ~T[08:45:00]), fetch_all: fetch)
+      assert run.kind == "pre_open"
+      assert run.regime_label == "normal|up"
+      assert_receive {:portfolio_updated, {:snapshot, _}}
+
+      assert {:skip, :not_a_trading_day} =
+               Schedule.pre_open(now: ny(~D[2026-12-25], ~T[08:45:00]), fetch_all: fetch)
+    end
+
+    test "confirm records one outcome per session, against the morning snapshot" do
+      {:ok, run} =
+        Schedule.pre_open(
+          now: ny(@monday, ~T[08:45:00]),
+          fetch_all: fn -> Fixtures.sources([]) end
+        )
+
+      waiting = fn -> {:error, "not evaluated"} end
+      assert :waiting = Schedule.confirm(now: ny(@monday, ~T[09:31:00]), current_regime: waiting)
+      assert RegimeChecks.for_date(@monday) == nil
+
+      switched = fn -> current("stressed|down") end
+
+      assert {:ok, check} =
+               Schedule.confirm(now: ny(@monday, ~T[09:36:00]), current_regime: switched)
+
+      assert %{status: "switched", morning_label: "normal|up", label: "stressed|down"} = check
+      assert check.run_id == run.id
+
+      assert {:skip, :already_decided} =
+               Schedule.confirm(now: ny(@monday, ~T[09:40:00]), current_regime: switched)
+    end
+
+    test "a stored check can't be rewritten" do
+      {:ok, check} =
+        RegimeChecks.record(%{
+          session_date: @monday,
+          status: "unconfirmed",
+          checked_at: ny(@monday, ~T[09:45:00])
+        })
+
+      assert_raise Postgrex.Error, ~r/append-only/, fn ->
+        check |> Ecto.Changeset.change(status: "confirmed") |> Repo.update()
+      end
+
+      assert {:error, %Ecto.Changeset{}} =
+               RegimeChecks.record(%{
+                 session_date: @monday,
+                 status: "confirmed",
+                 checked_at: ny(@monday, ~T[09:50:00])
+               })
+    end
+  end
+
+  test "previous_session_run is the latest run from an earlier New York date" do
+    srcs = Fixtures.sources([])
+    {:ok, fri} = Snapshots.record(srcs, "post_close", now: ny(~D[2026-12-18], ~T[16:15:00]))
+    {:ok, _} = Snapshots.record(srcs, "pre_open", now: ny(@monday, ~T[08:45:00]))
+    {:ok, mon} = Snapshots.record(srcs, "manual", now: ny(@monday, ~T[10:00:00]))
+
+    assert Snapshots.previous_session_run(mon).id == fri.id
+    assert Snapshots.latest_for_session(@monday, "pre_open").kind == "pre_open"
+    assert Snapshots.latest_for_session(~D[2026-12-18], "pre_open") == nil
+  end
+end

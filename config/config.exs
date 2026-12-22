@@ -73,6 +73,27 @@ config :phoenix, :json_library, Jason
 
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 
+# The daily schedule (TradingPortfolio.Schedule), America/New_York. Cron
+# runs weekdays; each step also skips NYSE holidays itself. Only reads
+# other apps; writes only this app's own snapshots and regime checks.
+config :trading_portfolio, Oban,
+  repo: TradingPortfolio.Repo,
+  queues: [schedule: 1],
+  plugins: [
+    # Keep a week of job history, to see whether the morning runs happened.
+    {Oban.Plugins.Pruner, max_age: 8 * 24 * 60 * 60},
+    {Oban.Plugins.Cron,
+     timezone: "America/New_York",
+     crontab: [
+       {"45 8 * * 1-5", TradingPortfolio.Workers.PreOpen},
+       # Every minute 09:31-09:45: confirm or switch once trading_signal
+       # has evaluated today's label; unconfirmed at 09:45.
+       {"31-45 9 * * 1-5", TradingPortfolio.Workers.Confirm},
+       # After the close (16:00, or 13:00 on early-close days).
+       {"15 16 * * 1-5", TradingPortfolio.Workers.PostClose}
+     ]}
+  ]
+
 # Source apps (read only). Ports per trading_hub's :cluster_app_ports and
 # each app's own config; runtime.exs overrides from env vars.
 config :trading_portfolio, :sources,
