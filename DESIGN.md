@@ -60,6 +60,11 @@ Leaning is deliberately cyan, not amber: amber (`primary`/`warning`) means
 none. A `fragile` flag (turns negative without its best 3 sessions) is a
 `warning` badge next to the level, never a replacement for it.
 
+The Alternatives by regime panel ends with a legend
+(`PortfolioComponents.level_legend/1`) that says what each level, the
+`fragile` flag and the `exploratory` suffix mean, with thresholds read
+from `Rules`, so the numbers on the page always match the rules in use.
+
 Actions use the same shape: `keep` success, `consider pausing` error,
 `candidate` success outline, `watch` info outline. "No suggestion" renders
 as a muted `—`, never as an empty cell.

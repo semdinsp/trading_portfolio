@@ -36,6 +36,58 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
     """
   end
 
+  @doc """
+  What the evidence levels and the fragile flag mean, with the thresholds
+  read from `Rules`, plus what each level suggests for running and paper
+  strategies.
+  """
+  def level_legend(assigns) do
+    assigns =
+      assign(assigns,
+        closes: TradingPortfolio.Rules.get(:min_closes),
+        sessions: TradingPortfolio.Rules.get(:min_sessions),
+        drop: TradingPortfolio.Rules.get(:fragility_drop_best)
+      )
+
+    ~H"""
+    <div id="level-legend" class="mt-3 border-t border-base-300 pt-2 text-[11px] text-base-content/60">
+      <h3 class="uppercase tracking-wide text-base-content/50 mb-1">What the tags mean</h3>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt><.level_badge level={:strong} /></dt>
+        <dd>
+          Full sample ({@closes}+ closes, {@sessions}+ sessions in this regime) and the
+          lower 95% bound, adjusted for testing several regimes, is above 0. The
+          strongest evidence. Running: keep. Paper: candidate.
+        </dd>
+        <dt><.level_badge level={:leaning} /></dt>
+        <dd>
+          Full sample and the blended mean is above 0, but the lower bound is not.
+          Probably positive, not proven. Running: keep. Paper: watch. Marked
+          <span class="font-data text-base-content/40">exploratory</span>
+          where it is offered for capital.
+        </dd>
+        <dt><.level_badge level={:thin} /></dt>
+        <dd>
+          Too few closes or sessions to judge, or capped: paper and live disagree on
+          sign, or the evidence uses backfilled regime labels. No suggestion.
+        </dd>
+        <dt><.level_badge level={:negative} /></dt>
+        <dd>
+          Full sample and the blended mean is 0 or below. Running: consider pausing.
+          Paper: no suggestion.
+        </dd>
+        <dt>
+          <.tag color="warning">fragile</.tag>
+        </dt>
+        <dd>
+          Turns negative without its best {@drop} sessions: a few big days carry it.
+          Shown beside the level, never instead of it.
+        </dd>
+      </dl>
+    </div>
+    """
+  end
+
   @doc "A suggestion. No suggestion renders as a muted dash, never an empty cell."
   attr :action, :atom, default: nil
 
