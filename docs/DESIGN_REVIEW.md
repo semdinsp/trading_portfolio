@@ -168,12 +168,46 @@ phase 3; capital is phase 2.
    no FX source (gap 7), so a CAD or DKK figure is not converted: the Now
    setting is used and a warning says so. trading_live `account_equity`
    more than 10% away from Now is warned.
+8. **Paper candidates can't be sized yet.** No paper app serves closed
+   trades with size and dollars at risk; they are listed under "can't
+   size" with the reason, never estimated. Closing that needs the
+   trading_system, trading_options_sim and trading_pairs handoffs.
 9. **Simulated trading_live strategies count as running** (decided
    2026-12-22). Every active trading_live strategy is in the "live now"
    section and can be sized, whether it trades real money (`mode: live`)
    or simulated fills (`mode: simulated`); the mode is shown on every row
    and in the capital set. Only a deactivation takes a strategy out.
-8. **Paper candidates can't be sized yet.** No paper app serves closed
-   trades with size and dollars at risk; they are listed under "can't
-   size" with the reason, never estimated. Closing that needs the
-   trading_system, trading_options_sim and trading_pairs handoffs.
+
+## Phase 3: page and schedule decisions
+
+1. **Oban cron, America/New_York, like trading_system and
+   trading_options_sim.** 08:45 snapshot (`pre_open`), each minute 09:31 to
+   09:45 the regime check, 16:15 a `post_close` snapshot for phase 4's
+   track record. Cron runs Monday to Friday; each step also skips NYSE
+   holidays itself (`TradingCore.MarketHours.holiday?/2`). The schedule
+   only runs while the dev server is up; a missed 08:45 run is not
+   replayed, it is flagged on the page ("no snapshot yet today").
+2. **The regime check is its own append-only table**, one row per
+   session: `confirmed`, `switched` or `unconfirmed`. It is never a new
+   snapshot: the plan for the confirmed label is the 08:45 snapshot's
+   alternative, built from the same data. Only a label trading_signal
+   evaluated for today's session after 09:30 counts; the last-session
+   fallback, yesterday's label, or a pre-open evaluation never confirm.
+3. **The page computes, it never fetches.** Everything comes from stored
+   snapshots through the pure `Plan` and `Capital` modules (all nine
+   labels' plans build in about 26 ms on real data), so a page view can't
+   load another app or reuse old data silently. The schedule broadcasts
+   on PubSub and open pages reload.
+4. **Controls are what-ifs, never saved:** live fills, evidence level,
+   Now and compare capital (presets set the compare column; Target by
+   default), limit percentages including bucket caps, and which
+   label's plan to view. A viewed alternative is marked as such.
+5. **Changes since yesterday** compares today's plan with the same
+   label's plan from the latest snapshot of an earlier New York date, by
+   full version_id (level or suggestion changed, new, no longer listed).
+   A rules-version change between the two is called out, because a
+   difference may come from the rules rather than new results.
+6. **Track record is a placeholder marked unproven** until phase 4.
+7. **No sign-in on the page**, like the sibling dev apps; it shows only
+   data this app already reads with read-only tokens, and no control on
+   it can change anything outside the page.

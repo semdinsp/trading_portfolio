@@ -1,0 +1,186 @@
+defmodule TradingPortfolioWeb.PortfolioLiveTest do
+  use TradingPortfolioWeb.ConnCase, async: false
+
+  import Phoenix.LiveViewTest
+  import TradingPortfolio.Fixtures
+
+  alias TradingPortfolio.{RegimeChecks, Schedule, Snapshots}
+
+  @id "01a1ec2a-9165-7784-8ceb-93ce20e641a2"
+  @neg "01a147d5-b0fe-7fd1-bbd6-4f68687f1021"
+
+  defp snapshot(srcs, opts \\ []) do
+    {:ok, run} =
+      Snapshots.record(srcs, Keyword.get(opts, :kind, "pre_open"),
+        now: Keyword.get(opts, :now, DateTime.utc_now())
+      )
+
+    run
+  end
+
+  defp good_sources, do: sources([live_record(@id, 0.4), live_record(@neg, -0.4)])
+
+  test "no snapshot yet says so and how to get one", %{conn: conn} do
+    {:ok, _view, html} = live(conn, ~p"/")
+    assert html =~ "No snapshot yet"
+    assert html =~ "mix portfolio.snapshot"
+  end
+
+  test "sections in the design order, full version_ids, labels, and no reserved words",
+       %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, _view, html} = live(conn, ~p"/")
+
+    positions =
+      for id <- ~w(source-health todays-plan capital-view alternatives changes track-record) do
+        {pos, _} = :binary.match(html, ~s(id="#{id}"))
+        pos
+      end
+
+    assert positions == Enum.sort(positions)
+    assert html =~ @id
+    assert html =~ @neg
+    assert html =~ "simulated from past results"
+    assert html =~ "Advisory · read-only"
+    assert html =~ "consider pausing"
+    assert html =~ "unproven" or html =~ "Unproven"
+    refute html =~ ~r/\bedge\b/i
+    # Nothing on the page sounds like a command to another app.
+    refute html =~ ~r/>\s*(Activate|Pause|Promote|Resize)\s*</
+  end
+
+  test "click values never use phx-value-value, which a button's own value overwrites",
+       %{conn: conn} do
+    # In the browser, LiveView sends a <button>'s (empty) `value` as "value",
+    # replacing phx-value-value; LiveViewTest doesn't, so check the markup.
+    snapshot(good_sources())
+    {:ok, _view, html} = live(conn, ~p"/")
+    refute html =~ "phx-value-value"
+    assert html =~ ~s(phx-value-choice="exploratory")
+    assert html =~ ~s(phx-value-label="calm|up")
+  end
+
+  test "unexpected event params change nothing", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+    assert render_click(view, "levels", %{"value" => ""}) =~ "Strong only"
+    assert render_click(view, "live_fills", %{}) =~ "All fills"
+    assert render_click(view, "preset", %{"capital" => %{"x" => 1}}) =~ "Capital view"
+    assert render_change(view, "limits", %{"limits" => %{"buckets" => "x"}}) =~ "Capital view"
+  end
+
+  test "a down source is named at the top with what is missing", %{conn: conn} do
+    snapshot(good_sources() |> Map.put(:trading_risk, {:error, "connection refused"}))
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    strip = view |> element("#source-health") |> render()
+    assert strip =~ "trading_risk down"
+    assert strip =~ "net liquidation: Now uses the setting"
+    assert strip =~ "connection refused"
+  end
+
+  test "trading_live down: live is unknown, not empty, and there is no capital view",
+       %{conn: conn} do
+    snapshot(good_sources() |> Map.put(:trading_live, {:error, "timeout"}))
+    {:ok, _view, html} = live(conn, ~p"/")
+    assert html =~ "Live now: unknown"
+    assert html =~ "trading_live is down"
+  end
+
+  test "an old snapshot is flagged as stale", %{conn: conn} do
+    snapshot(good_sources(), now: DateTime.add(DateTime.utc_now(), -3, :day))
+    {:ok, view, _html} = live(conn, ~p"/")
+    assert has_element?(view, "#stale-strip")
+  end
+
+  test "controls recalculate the page and say they are not saved", %{conn: conn} do
+    srcs = good_sources()
+    snapshot(srcs)
+    {:ok, view, html} = live(conn, ~p"/")
+    assert html =~ "not saved"
+
+    assert view |> element("#live-fills-toggle button", "Real fills") |> render_click() =~
+             "real fills"
+
+    html = view |> element("#presets button", "$25,000") |> render_click()
+    assert html =~ "Compare"
+    assert html =~ "$25,000"
+
+    html = view |> form("#capital-form", %{"now" => "50000"}) |> render_change()
+    assert html =~ "what-if"
+    assert html =~ "$50,000"
+
+    # The stored snapshot is unchanged.
+    assert Snapshots.sources(Snapshots.latest()) == srcs
+  end
+
+  test "a what-if risk-per-trade edit changes the size and is marked", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    size = fn html ->
+      [_, n] = Regex.run(~r/size <span class="text-base-content">(\d+)<\/span>/, html)
+      String.to_integer(n)
+    end
+
+    before = view |> element("#capital-table") |> render() |> size.()
+
+    html =
+      view |> form("#limits-form", %{"limits" => %{"risk_per_trade" => "0.6"}}) |> render_change()
+
+    assert html =~ "what-if edits applied"
+    assert view |> element("#capital-table") |> render() |> size.() > before
+  end
+
+  test "a switched label after the open makes its alternative the plan", %{conn: conn} do
+    run = snapshot(good_sources())
+
+    {:ok, _} =
+      RegimeChecks.record(%{
+        session_date: Schedule.session_date(DateTime.utc_now()),
+        status: "switched",
+        morning_label: "normal|up",
+        label: "stressed|down",
+        checked_at: DateTime.utc_now(),
+        run_id: run.id
+      })
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    plan = view |> element("#todays-plan") |> render()
+    assert plan =~ "stressed|down"
+    assert plan =~ "switched after the open"
+  end
+
+  test "any alternative can be viewed, clearly marked, and switched back", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    html = view |> element("#alt-calm\\|up button", "view plan") |> render_click()
+    assert html =~ "Viewing the alternative for calm|up"
+
+    html = view |> element("#viewing-alternative button") |> render_click()
+    refute html =~ "Viewing the alternative"
+  end
+
+  test "changes since yesterday compare with the previous session's snapshot", %{conn: conn} do
+    snapshot(sources([live_record(@id, 0.4), live_record(@neg, 0.4)]),
+      kind: "post_close",
+      now: DateTime.add(DateTime.utc_now(), -1, :day)
+    )
+
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+    changes = view |> element("#changes") |> render()
+    assert changes =~ @neg
+    assert changes =~ "consider pausing"
+  end
+
+  test "a new snapshot reloads the page", %{conn: conn} do
+    {:ok, view, html} = live(conn, ~p"/")
+    assert html =~ "No snapshot yet"
+
+    run = snapshot(good_sources())
+    Schedule.broadcast({:snapshot, run.id})
+    assert render(view) =~ @id
+  end
+end

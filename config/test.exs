@@ -55,3 +55,6 @@ config :trading_portfolio, :sources,
   trading_live: [mcp_url: "http://live.test/mcp", mcp_token: "t"],
   trading_signal: [mcp_url: "http://signal.test/mcp", mcp_token: "t"],
   trading_risk: [mcp_url: "http://risk.test/mcp", mcp_token: "t"]
+
+# No queues or cron in tests; jobs are run by hand with Oban.Testing.
+config :trading_portfolio, Oban, testing: :manual

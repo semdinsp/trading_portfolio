@@ -4,7 +4,7 @@ Advisory, read-only. Each trading day before the open it answers:
 
 1. Should anything that is live now change?
 2. Which strategies, from any source app, suit today's regime?
-3. With $X of capital, which would I run together, and at what size? (phase 2)
+3. With $X of capital, which would I run together, and at what size?
 
 It never places an order, promotes, activates or resizes anything, and
 never writes to another app. See `docs/DESIGN_REVIEW.md` for the rules and
@@ -17,6 +17,30 @@ the gaps, and `DESIGN.md` for the UI.
 mix setup
 iex --name trading_portfolio@Scotts-Mac-mini.local -S mix phx.server   # :4011
 ```
+
+The plan page is at http://localhost:4011/ (rules at `/rules`).
+
+If the page renders unstyled (Times font, white background),
+`/assets/css/app.css` was never built: macOS kills the Tailwind 4.3.0
+binary because its downloaded signature is invalid (`mix tailwind` exits
+137). Re-sign it locally, as trading_micro's copy is, then rebuild:
+
+```bash
+codesign --force --sign - _build/tailwind-macos-arm64-4.3.0
+mix tailwind trading_portfolio
+```
+
+## Schedule
+
+Oban cron, America/New_York, trading days only (weekends and NYSE holidays
+are skipped). The dev server must be running for these to happen; a
+missed run is flagged at the top of the page, not replayed.
+
+| Time (ET) | What |
+|---|---|
+| 08:45 | Snapshot every source (`pre_open`). The page shows the plan for the last known label and an alternative for every other label. |
+| 09:31-09:45, each minute | Once trading_signal has evaluated today's label: `confirmed`, or `switched` (that label's alternative becomes the plan). At 09:45 without one: `unconfirmed`. |
+| 16:15 | Snapshot every source again (`post_close`), for the track record. |
 
 ## Source tokens (read-only)
 

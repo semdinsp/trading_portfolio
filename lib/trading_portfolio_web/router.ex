@@ -13,7 +13,8 @@ defmodule TradingPortfolioWeb.Router do
   scope "/", TradingPortfolioWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    live "/", PortfolioLive
+    get "/rules", PageController, :home
   end
 
   # Unauthenticated on purpose, like every sibling: AppStatus.Plug serves

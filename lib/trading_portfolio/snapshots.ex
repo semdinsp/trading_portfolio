@@ -18,7 +18,7 @@ defmodule TradingPortfolio.Snapshots do
   e.g. `"pre_open"`, `"confirm"`, `"post_close"` or `"manual"`.
   """
   def record(sources, kind, opts \\ []) do
-    now = Keyword.get(opts, :now, DateTime.utc_now())
+    now = opts |> Keyword.get(:now, DateTime.utc_now()) |> stored_time()
 
     regime =
       case Map.get(sources, :trading_signal) do
@@ -102,6 +102,42 @@ defmodule TradingPortfolio.Snapshots do
           {app, {:error, error}}
       end
     end)
+  end
+
+  @doc "The latest run of `kind` taken during New York `session_date`, or nil."
+  def latest_for_session(%Date{} = session_date, kind) do
+    {from, to} = ny_day(session_date)
+
+    Run
+    |> where([r], r.kind == ^kind and r.taken_at >= ^from and r.taken_at < ^to)
+    |> order_by(desc: :taken_at)
+    |> limit(1)
+    |> Repo.one()
+  end
+
+  @doc """
+  The latest run taken before `run`'s New York session date: the baseline
+  for "changes since yesterday". Any kind.
+  """
+  def previous_session_run(%Run{taken_at: taken_at}) do
+    {from, _} = taken_at |> ny_date() |> ny_day()
+    Run |> where([r], r.taken_at < ^from) |> order_by(desc: :taken_at) |> limit(1) |> Repo.one()
+  end
+
+  defp ny_date(dt), do: dt |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
+
+  defp ny_day(date) do
+    start = fn d ->
+      d |> DateTime.new!(~T[00:00:00], "America/New_York") |> DateTime.shift_zone!("Etc/UTC")
+    end
+
+    {start.(date), start.(Date.add(date, 1))}
+  end
+
+  @doc "A time as the database stores it: UTC, microsecond precision, whatever the caller's zone."
+  def stored_time(%DateTime{} = dt) do
+    %{microsecond: {us, _}} = utc = DateTime.shift_zone!(dt, "Etc/UTC")
+    %{utc | microsecond: {us, 6}}
   end
 
   @doc "The latest run, or nil."

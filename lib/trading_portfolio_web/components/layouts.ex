@@ -77,7 +77,8 @@ defmodule TradingPortfolioWeb.Layouts do
   end
 
   @nav [
-    {"/", "hero-clipboard-document-check", "Plan"}
+    {"/", "hero-clipboard-document-check", "Plan"},
+    {"/rules", "hero-scale", "Rules"}
   ]
 
   @doc """

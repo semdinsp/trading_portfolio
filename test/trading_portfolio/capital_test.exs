@@ -3,18 +3,10 @@ defmodule TradingPortfolio.CapitalTest do
 
   alias TradingPortfolio.{Capital, Plan}
   alias TradingPortfolio.Capital.{Profile, Selection, Sizing}
-  alias TradingPortfolio.Evidence.Close
 
   @regime "normal|up"
 
-  @limits %{
-    account_equity: 12_000.0,
-    risk_per_trade: 0.003,
-    max_open_risk: 0.02,
-    max_gross_notional: 1.0,
-    buckets: [%{name: "options", max_open_risk: 0.01, max_gross_notional: 0.10}],
-    strategy_exposures: %{}
-  }
+  @limits TradingPortfolio.Fixtures.limits()
 
   defp profile(attrs) do
     struct(
@@ -138,57 +130,32 @@ defmodule TradingPortfolio.CapitalTest do
 
   # --- end to end through Plan ----------------------------------------
 
-  defp closes(id, sessions, r) do
-    for d <- 0..(sessions - 1), k <- 0..1 do
-      entered =
-        DateTime.new!(Date.add(~D[2026-10-01], d), ~T[14:00:00], "Etc/UTC")
-        |> DateTime.add(k * 3600)
+  import TradingPortfolio.Fixtures, only: [closes: 3, sources: 1, live_record: 2]
 
-      %Close{
-        app: :trading_live,
-        version_id: id,
-        source_version_id: nil,
-        session_date: Date.add(~D[2026-10-01], d),
-        entry_regime: @regime,
-        r: r,
-        r_unit: :stop_distance,
-        quantity: 10.0,
-        multiplier: 1.0,
-        entry_price: 50.0,
-        risk_dollars: 10.0,
-        pnl_gross: r * 10.0 + 2.0,
-        pnl_net: r * 10.0,
-        entered_at: entered,
-        exited_at: DateTime.add(entered, 1800)
-      }
-    end
+  test "what-if limits apply to the calculation only; blank keeps trading_live's" do
+    srcs = sources([live_record("a", 0.4)])
+    plan = Plan.build(srcs, @regime)
+
+    {:ok, base} = Capital.build(srcs, plan, 12_000)
+    {:ok, doubled} = Capital.build(srcs, plan, 12_000, limits: %{risk_per_trade: 0.006})
+    {:ok, kept} = Capital.build(srcs, plan, 12_000, limits: %{risk_per_trade: nil, buckets: %{}})
+
+    [{_, s_base, _}] = base.chosen
+    [{_, s_doubled, _}] = doubled.chosen
+    assert s_doubled.units > s_base.units
+    assert doubled.limits.risk_per_trade == 0.006
+    assert kept.limits == base.limits
+    # The sources themselves are untouched.
+    assert {:ok, %{limits: %{risk_per_trade: 0.003}}} = srcs.trading_live
   end
 
-  defp sources(live_records) do
-    %{
-      trading_system: {:ok, %{records: []}},
-      trading_options_sim: {:ok, %{records: []}},
-      trading_pairs: {:ok, %{records: []}},
-      trading_live: {:ok, %{records: live_records, limits: @limits}},
-      trading_signal: {:ok, %{label: @regime}},
-      trading_risk: {:ok, %{value: 12_000.0, currency: "USD"}}
-    }
+  test "bucket caps can be edited by name" do
+    l = Capital.with_overrides(@limits, %{buckets: %{"options" => %{max_open_risk: 0.05}}})
+    assert [%{name: "options", max_open_risk: 0.05, max_gross_notional: 0.10}] = l.buckets
   end
-
-  defp live(id, r),
-    do: %{
-      app: :trading_live,
-      version_id: id,
-      name: id,
-      source_version_id: nil,
-      source_app: nil,
-      live?: true,
-      active: true,
-      closes: closes(id, 12, r)
-    }
 
   test "with no eligible strategies nothing fits and all capital is idle at every preset" do
-    srcs = sources([live("neg", -0.3)])
+    srcs = sources([live_record("neg", -0.3)])
     plan = Plan.build(srcs, @regime)
     {:ok, rows} = Capital.preset_table(srcs, plan)
 
@@ -199,7 +166,7 @@ defmodule TradingPortfolio.CapitalTest do
   end
 
   test "raising capital from $12k to $250k never changes any evidence level" do
-    srcs = sources([live("a", 0.4), live("b", 0.2)])
+    srcs = sources([live_record("a", 0.4), live_record("b", 0.2)])
     plan = Plan.build(srcs, @regime)
     plan_levels = Map.new(plan.live, &{&1.record.version_id, &1.level})
 
@@ -219,7 +186,7 @@ defmodule TradingPortfolio.CapitalTest do
   end
 
   test "a strong live strategy is sized, with expected and lower-bound dollars" do
-    srcs = sources([live("a", 0.4)])
+    srcs = sources([live_record("a", 0.4)])
     plan = Plan.build(srcs, @regime)
     {:ok, view} = Capital.build(srcs, plan, 100_000)
 
@@ -233,7 +200,7 @@ defmodule TradingPortfolio.CapitalTest do
 
   test "the capital set shows the plan's decision level, not the live record's" do
     # Live below the floor (6 closes) falls back to a Strong paper record.
-    rec = %{live("a", 0.4) | closes: closes("a", 3, 0.4), source_version_id: "p"}
+    rec = %{live_record("a", 0.4) | closes: closes("a", 3, 0.4), source_version_id: "p"}
 
     paper = %{
       app: :trading_system,

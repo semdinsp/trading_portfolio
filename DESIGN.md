@@ -120,6 +120,24 @@ Capital is shown as two columns side by side, **Now** and **Target**, with
 identical row order so differences line up. A strategy that only fits at
 Target shows the capital at which it starts to fit, in `font-data`.
 
+### Today's label
+
+Under the plan header, one strip says where the label came from: `info`
+for the morning's last known label or a confirmed one, `warning` for
+`switched` (naming the 08:45 label and the new one) or `unconfirmed` at
+09:45. Viewing another label's plan from Alternatives puts an `info`
+strip, "Viewing the alternative for …", above everything in the plan,
+with a way back. Alternatives list every other label in one table with
+the same counts, so the nine plans can be scanned side by side.
+
+### What-if controls
+
+Capital fields, presets, the evidence level and limit percentages
+recalculate the page only and sit next to a muted "not saved". Limits
+show trading_live's value beside each field as the placeholder; a blank
+field keeps it. Once any limit is edited, the Limits heading says "what-if
+edits applied" so a screenshot can't pass for trading_live's own limits.
+
 ## When adding a new screen
 
 1. Wrap in `Layouts.app`.

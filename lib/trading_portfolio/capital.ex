@@ -31,12 +31,14 @@ defmodule TradingPortfolio.Capital do
 
   @doc """
   The capital view at `capital`. `opts[:levels]` is `:strong` (default)
-  or `:exploratory` (Strong + Leaning).
+  or `:exploratory` (Strong + Leaning). `opts[:limits]` is a what-if
+  override of trading_live's percentages (see `with_overrides/2`); it is
+  applied to this calculation only and never saved anywhere.
   """
   def build(sources, plan, capital, opts \\ []) do
     levels = Keyword.get(opts, :levels, :strong)
 
-    with {:ok, limits} <- limits(sources) do
+    with {:ok, limits} <- limits(sources, Keyword.get(opts, :limits)) do
       profiles = profiles(sources, plan, levels, limits)
       {usable, unavailable} = Enum.split_with(profiles, &is_nil(&1.unavailable))
 
@@ -62,14 +64,15 @@ defmodule TradingPortfolio.Capital do
          skipped: selection.skipped,
          no_fit: no_fit,
          unavailable: unavailable,
-         totals: selection.totals
+         totals: selection.totals,
+         limits: limits
        }}
     end
   end
 
   @doc "One capital view per preset, plus a table row each."
   def preset_table(sources, plan, opts \\ []) do
-    with {:ok, _} <- limits(sources) do
+    with {:ok, _} <- limits(sources, Keyword.get(opts, :limits)) do
       rows =
         for c <- Keyword.get(opts, :presets, presets()) do
           {:ok, view} = build(sources, plan, c, opts)
@@ -177,9 +180,46 @@ defmodule TradingPortfolio.Capital do
 
   def target_capital, do: Keyword.get(settings(), :target, 100_000) * 1.0
 
+  @doc "trading_live's limits as read, or `{:error, reason}`."
+  def limits(sources, overrides \\ nil)
+
+  def limits(sources, nil), do: base_limits(sources)
+
+  def limits(sources, overrides) do
+    with {:ok, base} <- base_limits(sources), do: {:ok, with_overrides(base, overrides)}
+  end
+
+  @doc """
+  Apply what-if overrides: `%{risk_per_trade: f, max_open_risk: f,
+  max_gross_notional: f, buckets: %{name => %{max_open_risk: f,
+  max_gross_notional: f}}}`, fractions of capital. A nil or missing value
+  keeps trading_live's.
+  """
+  def with_overrides(limits, overrides) when is_map(overrides) do
+    top =
+      for k <- [:risk_per_trade, :max_open_risk, :max_gross_notional],
+          v = overrides[k],
+          is_number(v),
+          into: %{},
+          do: {k, v * 1.0}
+
+    buckets =
+      for b <- limits[:buckets] || [] do
+        o = get_in(overrides, [:buckets, b.name]) || %{}
+
+        Enum.reduce([:max_open_risk, :max_gross_notional], b, fn k, acc ->
+          if is_number(o[k]), do: Map.put(acc, k, o[k] * 1.0), else: acc
+        end)
+      end
+
+    limits |> Map.merge(top) |> Map.put(:buckets, buckets)
+  end
+
+  def with_overrides(limits, _), do: limits
+
   # --- inputs ---------------------------------------------------------
 
-  defp limits(sources) do
+  defp base_limits(sources) do
     case Map.get(sources, :trading_live) do
       {:ok, %{limits: %{risk_per_trade: rpt} = limits}} when is_number(rpt) -> {:ok, limits}
       {:ok, _} -> {:error, "trading_live returned no risk-per-trade limit"}
