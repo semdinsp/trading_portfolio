@@ -66,7 +66,7 @@ defmodule TradingPortfolioWeb.MCPIntegrationTest do
     tools =
       mcp(raw, %{"jsonrpc" => "2.0", "id" => 9, "method" => "tools/list"}, session).resp_body
 
-    for t <- ~w(get_rules get_source_health get_plan), do: assert(tools =~ t)
+    for t <- ~w(get_rules get_source_health get_plan get_capital_plan), do: assert(tools =~ t)
 
     assert call(raw, session, "get_rules") =~ "2026-12-21.3"
     assert call(raw, session, "get_source_health") =~ "no snapshot yet"
@@ -100,5 +100,35 @@ defmodule TradingPortfolioWeb.MCPIntegrationTest do
     assert body =~ "normal|up"
     assert body =~ "simulated from past results"
     assert body =~ "trading_options_sim"
+  end
+
+  test "get_capital_plan builds Now, Target and presets from the latest snapshot" do
+    limits = %{
+      account_equity: 12_000.0,
+      risk_per_trade: 0.003,
+      max_open_risk: 0.02,
+      max_gross_notional: 1.0,
+      buckets: [],
+      strategy_exposures: %{}
+    }
+
+    sources = %{
+      trading_system: {:ok, %{records: []}},
+      trading_options_sim: {:ok, %{records: []}},
+      trading_pairs: {:ok, %{records: []}},
+      trading_live: {:ok, %{records: [], limits: limits}},
+      trading_signal:
+        {:ok, %{label: "normal|up", session_date: ~D[2026-12-21], evaluated_at: nil}},
+      trading_risk: {:ok, %{value: 12_000.0, currency: "USD", account_id: "U1"}}
+    }
+
+    {:ok, _} = TradingPortfolio.Snapshots.record(sources, "manual")
+
+    raw = token()
+    body = call(raw, open_session(raw), "get_capital_plan")
+
+    assert body =~ "presets"
+    assert body =~ "now_to_target"
+    assert body =~ "simulated from past results"
   end
 end

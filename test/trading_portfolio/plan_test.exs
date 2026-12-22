@@ -251,7 +251,7 @@ defmodule TradingPortfolio.PlanTest do
     assert json.combined.diverging
   end
 
-    test "there is a plan for every label" do
+  test "there is a plan for every label" do
     alts = Plan.alternatives(sources([], []))
     assert map_size(alts) == 9
     assert Map.has_key?(alts, "stressed|down")

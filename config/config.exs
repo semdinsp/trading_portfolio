@@ -83,6 +83,14 @@ config :trading_portfolio, :sources,
   trading_signal: [mcp_url: "http://localhost:4006/mcp"],
   trading_risk: [mcp_url: "http://localhost:4001/mcp"]
 
+# Capital view defaults (editable on the page in phase 3; never written to
+# trading_live). "now" is only the fallback when trading_risk can't give a
+# USD net liquidation.
+config :trading_portfolio, :capital,
+  now: 12_000,
+  target: 100_000,
+  presets: [12_000, 25_000, 50_000, 100_000, 250_000]
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

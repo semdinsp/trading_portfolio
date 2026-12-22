@@ -41,11 +41,14 @@ old Mac mini).
 ```bash
 mix portfolio.snapshot                    # read every source, store, print today's plan
 mix portfolio.snapshot --regime calm|up   # the alternative for another label
+mix portfolio.capital                     # capital view at Now and Target, plus presets
+mix portfolio.capital --levels exploratory --live-fills real
 mix portfolio.token "claude code"         # a read-only token for this app's /mcp
 ```
 
 MCP (all tools read-only, `mcp:read`): `get_rules`, `get_source_health`,
-`get_plan`.
+`get_plan`, `get_capital_plan` (Now, Target and presets; simulated from past
+results).
 
 ```bash
 claude mcp add --transport http trading-portfolio http://localhost:4011/mcp \

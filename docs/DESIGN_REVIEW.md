@@ -136,3 +136,39 @@ alternative label, and a read-only MCP server (`get_rules`,
 `get_source_health`, `get_plan`). Pure functions are tested with fixtures
 shaped from each source's serializer. The plan page and schedule are
 phase 3; capital is phase 2.
+
+## Phase 2: capital engine decisions
+
+1. **Eligibility is an input.** `Capital` considers only the plan's live
+   rows suggested `keep` and its paper candidates (plus `watch` in
+   exploratory mode), at the plan's levels. A test builds every preset and
+   checks no level differs from the plan's.
+2. **Dollars come from the record's own R.** Expected net dollars per
+   session = (shrunk mean R + historical cost in R) x dollars at risk at
+   the simulated size x closes per session in the regime, minus the
+   round-trip IBKR cost at that size (`TradingCore.Costs.IBKR`). The lower
+   bound uses `lcb95_adjusted` the same way. R never leaves its app.
+3. **Sizing** takes the fewest units allowed by risk per trade, open risk,
+   gross notional and the strategy's bucket caps (trading_live's
+   percentages applied at the simulated capital), capped at 5x the largest
+   traded size; above the largest traded size: "fills untested". A
+   strategy that can't take one unit names the blocking limit and the
+   capital it needs (the prompt's $2,157 contract case is a test).
+4. **Ranking** is lower-bound dollars per dollar of peak capital, where
+   peak capital is from the strategy's own trades that really overlapped.
+5. **One bet** = same symbol family and same market side. The side is
+   trading_live's own exposure (direction x beta, so a long put is
+   short-market); broad US index products are one family, so SPY and QQQ
+   puts are one bet. A bet's members share one per-trade risk cap.
+6. **Set limits** (open risk, gross notional, bucket caps) are checked on
+   the peak of the set's real overlapping trades, not on averages. A
+   strategy that doesn't raise expected dollars per dollar of the set's
+   worst session is skipped with that reason. Unused capital is idle.
+7. **Now** is trading_risk's net liquidation when it is in USD. There is
+   no FX source (gap 7), so a CAD or DKK figure is not converted: the Now
+   setting is used and a warning says so. trading_live `account_equity`
+   more than 10% away from Now is warned.
+8. **Paper candidates can't be sized yet.** No paper app serves closed
+   trades with size and dollars at risk; they are listed under "can't
+   size" with the reason, never estimated. Closing that needs the
+   trading_system, trading_options_sim and trading_pairs handoffs.
