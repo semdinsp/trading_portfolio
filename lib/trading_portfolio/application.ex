@@ -23,6 +23,12 @@ defmodule TradingPortfolio.Application do
       TradingPortfolioWeb.Endpoint
     ]
 
+    # Join trading_hub's cluster after boot; never blocks or crashes startup.
+    children =
+      if Application.get_env(:trading_portfolio, :hub_link, true),
+        do: children ++ [TradingPortfolio.HubLink],
+        else: children
+
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: TradingPortfolio.Supervisor]
