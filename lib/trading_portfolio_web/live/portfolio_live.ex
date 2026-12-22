@@ -693,7 +693,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                             <%!-- E(R) stays in its own app's unit and its own row: R is never
                                  put in a column that mixes apps (DESIGN.md). --%>
                             <div class="font-data text-[11px] text-base-content/60 mt-1">
-                              E(R) {r(row.profile.shrunk_r)} {unit(row.profile.r_unit)}
+                              E(R) <.signed value={row.profile.shrunk_r} /> {unit(row.profile.r_unit)}
                             </div>
                           </td>
                           <td class="py-2 pr-3"><.capital_cell cell={row.now} /></td>
@@ -797,8 +797,12 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                       <tr :for={p <- @preset_rows} class="border-b border-base-300/60">
                         <td class="py-1 pr-3">{usd(p.capital)}</td>
                         <td class="py-1 pr-3 text-right">{p.fits}</td>
-                        <td class="py-1 pr-3 text-right">{usd2(p.expected_per_session)}</td>
-                        <td class="py-1 pr-3 text-right text-error/80">{usd2(p.worst_session)}</td>
+                        <td class="py-1 pr-3 text-right">
+                          <.signed value={p.expected_per_session} format={:usd2} />
+                        </td>
+                        <td class="py-1 pr-3 text-right">
+                          <.signed value={p.worst_session} format={:usd2} />
+                        </td>
                         <td class="py-1 pr-3 text-right">{usd(p.idle_capital)}</td>
                         <td class="py-1">
                           <%= if p.next_unlocked do %>
@@ -1019,9 +1023,10 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         "font-data text-[11px]",
         if(@danger, do: "text-error", else: "text-base-content/70")
       ]}>
-        {@cell.closes} closes / {@cell.sessions} sessions · mean {r(@cell.regime_mean)} · shrunk {r(
-          @cell.shrunk_mean
-        )} · lcb {r(@cell.lcb95_adjusted)}
+        {@cell.closes} closes / {@cell.sessions} sessions · mean
+        <.signed value={@cell.regime_mean} force={if @danger, do: "error"} /> · shrunk
+        <.signed value={@cell.shrunk_mean} force={if @danger, do: "error"} /> · lcb
+        <.signed value={@cell.lcb95_adjusted} force={if @danger, do: "error"} />
       </div>
       <div class="font-data text-[10px] text-base-content/40">
         {@cell.app} · {unit(@cell.r_unit)}
@@ -1046,7 +1051,10 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       </div>
       <div class="text-base-content/70">capital {usd(@e.peak_capital)} · risk {usd2(@s.risk)}</div>
       <div>
-        {usd2(@e.expected)}/session <span class="text-base-content/50">[lower {usd2(@e.lower)}]</span>
+        <.signed value={@e.expected} format={:usd2} />/session
+        <span class="text-base-content/50">
+          [lower <.signed value={@e.lower} format={:usd2} />]
+        </span>
       </div>
     </div>
     """
@@ -1074,15 +1082,15 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       <dd class="font-data">{usd2(@view.totals.peak_open_risk)}</dd>
       <dt class="text-base-content/50">Expected $/session</dt>
       <dd class="font-data">
-        {usd2(@view.totals.expected_per_session)}
-        <span class="text-base-content/50">[lower {usd2(@view.totals.lower_per_session)}]</span>
+        <.signed value={@view.totals.expected_per_session} format={:usd2} />
+        <span class="text-base-content/50">
+          [lower <.signed value={@view.totals.lower_per_session} format={:usd2} />]
+        </span>
       </dd>
       <dt class="text-base-content/50">Worst session</dt>
-      <dd class="font-data text-error/80">{usd2(@view.totals.worst_session)}</dd>
+      <dd><.signed value={@view.totals.worst_session} format={:usd2} /></dd>
       <dt class="text-base-content/50">Worst 5 sessions</dt>
-      <dd class="font-data text-error/80">
-        {@view.totals.worst_5_sessions |> Enum.map(&usd2/1) |> Enum.join(", ")}
-      </dd>
+      <dd class="font-data" phx-no-format><span :for={{x, i} <- Enum.with_index(@view.totals.worst_5_sessions)}>{if i > 0, do: ", "}<.signed value={x} format={:usd2} /></span></dd>
     </dl>
     """
   end

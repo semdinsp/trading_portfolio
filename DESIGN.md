@@ -85,6 +85,16 @@ missing source changes how everything under it should be read: a source
 that is down or stale renders as an `error` bordered strip naming the
 source and what is missing, above the plan, never as a footnote.
 
+### Returns are coloured by sign
+
+Every return figure (mean, shrunk mean and lower bound in R, E(R),
+expected and lower-bound dollars per session, worst sessions) goes
+through `PortfolioComponents.signed/1`: `success` above zero, `error`
+below, muted at zero or with no value. This is gain and loss only;
+trade direction keeps `--color-long` / `--color-short`. A DIVERGING row's
+live figures stay `error` whatever their sign (below). Counts, capital,
+sizes and risk budgets are not returns and stay uncoloured.
+
 ### Paper · Live · Combined
 
 Every live strategy row shows three columns, in this order: **Paper** (its
