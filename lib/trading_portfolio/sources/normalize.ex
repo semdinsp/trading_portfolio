@@ -171,7 +171,10 @@ defmodule TradingPortfolio.Sources.Normalize do
         source_version_id: r["source_version_id"],
         source_app: source_app |> Map.get(r["id"]) |> app_atom(),
         active: Map.get(active, r["id"]),
-        live?: r["live"] == true and Map.get(active, r["id"]) != false,
+        # "Running" in trading_live, real money or simulated (decision
+        # 2026-12-22): only a deactivation stops it. `mode` says which.
+        live?: Map.get(active, r["id"]) != false,
+        mode: if(r["live"] == true, do: :live, else: :simulated),
         direction: r["direction"],
         asset_class: r["asset_class"],
         symbols: r["symbols"] || []
@@ -252,12 +255,42 @@ defmodule TradingPortfolio.Sources.Normalize do
        label: label,
        session_date: date(r["session_date"]),
        evaluated_at: datetime(r["evaluated_at"]),
-       label_since: r["label_since"]
+       label_since: r["label_since"],
+       source: :current
      }}
   end
 
   def current_regime(%{"label" => _}), do: {:error, "trading_signal returned no regime label"}
   def current_regime(_), do: {:error, "unexpected get_current_regime shape"}
+
+  @doc """
+  The last known label from `list_regime_sessions` rows (oldest first):
+  the most recent session that has a label. That is the session's closing
+  label; it only chooses which plan is primary (every label gets an
+  alternative), never evidence.
+  """
+  def last_session_regime(%{"sessions" => rows}) when is_list(rows) do
+    rows
+    |> Enum.filter(&(is_binary(&1["regime_label"]) and &1["regime_label"] != ""))
+    |> List.last()
+    |> case do
+      nil ->
+        {:error,
+         "trading_signal has no current label and no labelled session in the last 14 days"}
+
+      r ->
+        {:ok,
+         %{
+           label: r["regime_label"],
+           session_date: date(r["session_date"]),
+           evaluated_at: nil,
+           label_since: nil,
+           source: :last_session
+         }}
+    end
+  end
+
+  def last_session_regime(_), do: {:error, "unexpected list_regime_sessions shape"}
 
   @doc """
   Net liquidation from trading_risk `get_pnl_now`: IBKR's base-currency

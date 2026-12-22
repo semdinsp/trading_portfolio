@@ -35,6 +35,8 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
         )
 
     Mix.Task.run("app.start")
+    # Per-query SQL debug logs bury the report (snapshot terms are binaries).
+    Logger.configure(level: :info)
 
     sources = Fetcher.fetch_all()
     {:ok, run} = Snapshots.record(sources, "manual")
@@ -69,13 +71,13 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
     info("SOURCE HEALTH")
     for h <- plan.source_health, do: info("  #{pad(h.app, 22)} #{h.status} #{h.error || ""}")
 
-    info("\nLIVE NOW")
+    info("\nRUNNING IN TRADING_LIVE (mode: live = real money, simulated = simulated fills)")
 
     if is_nil(plan.live_now), do: info("  (unknown: trading_live is down)")
 
     for r <- plan.live_now || [] do
       info(
-        "  #{pad(r.level, 9)} #{pad(r.action || "-", 17)} #{r.version_id}  #{r.name}  (src #{r.source_app}/#{r.source_version_id})"
+        "  #{pad(r.level, 9)} #{pad(r.action || "-", 17)} #{pad(r.mode, 10)} #{r.version_id}  #{r.name}  (src #{r.source_app}/#{r.source_version_id})"
       )
 
       if r.paper, do: info("      paper    " <> cell(r.paper))

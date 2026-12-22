@@ -37,6 +37,8 @@ defmodule Mix.Tasks.Portfolio.Capital do
       choice(opts[:live_fills], %{"all" => :all, "real" => :real}, :all, "--live-fills")
 
     Mix.Task.run("app.start")
+    # Per-query SQL debug logs bury the report (snapshot terms are binaries).
+    Logger.configure(level: :info)
 
     sources = Fetcher.fetch_all()
     {:ok, run} = Snapshots.record(sources, "manual")
@@ -96,7 +98,7 @@ defmodule Mix.Tasks.Portfolio.Capital do
 
       for s <- v.set do
         info(
-          "  #{pad(s.level, 8)} #{s.app} #{s.version_id}  #{s.name}\n" <>
+          "  #{pad(s.level, 8)} #{s.app} #{s.mode || ""} #{s.version_id}  #{s.name}\n" <>
             "      size #{s.size}#{if s.fills_untested, do: " (fills untested)", else: ""}  " <>
             "capital $#{s.capital_used}  risk $#{s.open_risk}  E(R) #{s.expected_r} (#{s.r_unit})  " <>
             "$/session #{s.expected_usd_per_session} [lower #{s.lower_usd_per_session}]"
@@ -106,9 +108,10 @@ defmodule Mix.Tasks.Portfolio.Capital do
       t = v.totals
 
       info(
-        "  totals: used $#{t.capital_used}  idle $#{t.idle_capital}  open risk $#{t.peak_open_risk}  " <>
-          "$/session #{t.expected_per_session} [lower #{t.lower_per_session}]  " <>
-          "worst session #{t.worst_session}  worst 5 #{inspect(t.worst_5_sessions)}"
+        "  totals: used $#{fmt(t.capital_used)}  idle $#{fmt(t.idle_capital)}  " <>
+          "open risk $#{fmt(t.peak_open_risk)}  $/session #{fmt(t.expected_per_session)} " <>
+          "[lower #{fmt(t.lower_per_session)}]  worst session #{fmt(t.worst_session)}  " <>
+          "worst 5 [#{Enum.map_join(t.worst_5_sessions, ", ", &fmt/1)}]"
       )
 
       for d <- v.did_not_fit,

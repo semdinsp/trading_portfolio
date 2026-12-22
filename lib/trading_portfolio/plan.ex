@@ -194,6 +194,9 @@ defmodule TradingPortfolio.Plan do
           "may include versions already live",
       (paper_down = Enum.filter(@paper_apps, &MapSet.member?(down, &1))) != [] &&
         "paper sources down: #{Enum.join(paper_down, ", ")}; their versions are not screened",
+      match?({:ok, %{source: :last_session}}, Map.get(sources, :trading_signal)) &&
+        "no live regime label yet (trading_signal hasn't evaluated one this session): " <>
+          "using the last recorded session's label from #{regime_date}",
       (match?(%Date{}, regime_date) and Date.diff(as_of, regime_date) > @stale_regime_days) &&
         "regime label is from session #{regime_date}, #{Date.diff(as_of, regime_date)} days " <>
           "before this snapshot: it may be stale"

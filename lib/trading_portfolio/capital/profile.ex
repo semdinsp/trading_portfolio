@@ -25,6 +25,7 @@ defmodule TradingPortfolio.Capital.Profile do
     :app,
     :version_id,
     :name,
+    :mode,
     :level,
     :r_unit,
     :asset,
@@ -112,6 +113,7 @@ defmodule TradingPortfolio.Capital.Profile do
       app: record.app,
       version_id: record.version_id,
       name: record[:name],
+      mode: record[:mode],
       level: cell && cell.level,
       r_unit: (cell && cell.r_unit) || record[:r_unit]
     }

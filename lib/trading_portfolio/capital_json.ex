@@ -58,6 +58,8 @@ defmodule TradingPortfolio.CapitalJSON do
       app: p.app,
       version_id: p.version_id,
       name: p.name,
+      # trading_live :live (real money) or :simulated; nil for paper apps.
+      mode: p.mode,
       level: p.level,
       r_unit: p.r_unit,
       bet: p.family && "#{p.family} #{p.side}"

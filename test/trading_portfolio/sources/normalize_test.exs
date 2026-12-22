@@ -214,6 +214,17 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
       assert fresh.active == nil
     end
 
+    test "an active simulated strategy is running, marked simulated" do
+      [sim, real] =
+        Normalize.live_strategies(
+          [%{"id" => "s", "live" => false}, %{"id" => "r", "live" => true}],
+          [%{"strategy_id" => "s", "active" => true}, %{"strategy_id" => "r", "active" => true}]
+        )
+
+      assert {sim.live?, sim.mode} == {true, :simulated}
+      assert {real.live?, real.mode} == {true, :live}
+    end
+
     test "an evening UTC entry belongs to the New York session date" do
       fills = [
         %{
@@ -230,6 +241,25 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
       # No opening fill: unlabelled, counts toward the overall mean only.
       assert close.entry_regime == nil
     end
+  end
+
+  test "no live label: the last labelled session is the last known label" do
+    assert {:error, _} = Normalize.current_regime(%{"label" => nil})
+
+    {:ok, r} =
+      Normalize.last_session_regime(%{
+        "sessions" => [
+          %{"session_date" => "2026-12-18", "regime_label" => "calm|up"},
+          %{"session_date" => "2026-12-19", "regime_label" => "normal|chop"},
+          %{"session_date" => "2026-12-21", "regime_label" => nil}
+        ]
+      })
+
+    assert r.label == "normal|chop"
+    assert r.session_date == ~D[2026-12-19]
+    assert r.source == :last_session
+
+    assert {:error, _} = Normalize.last_session_regime(%{"sessions" => []})
   end
 
   test "allocation limits are fractions of equity" do

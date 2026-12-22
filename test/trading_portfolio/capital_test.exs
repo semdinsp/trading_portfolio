@@ -231,6 +231,44 @@ defmodule TradingPortfolio.CapitalTest do
     assert view.label == "simulated from past results"
   end
 
+  test "the capital set shows the plan's decision level, not the live record's" do
+    # Live below the floor (6 closes) falls back to a Strong paper record.
+    rec = %{live("a", 0.4) | closes: closes("a", 3, 0.4), source_version_id: "p"}
+
+    paper = %{
+      app: :trading_system,
+      version_id: "p",
+      name: "p",
+      stage: :promoted,
+      r_unit: :stop_distance,
+      report: %{
+        app: :trading_system,
+        version_id: "p",
+        label_basis: "entry",
+        r_unit: :stop_distance,
+        window: %{"start" => "2026-10-01"},
+        overall: %{n_closes: 40, n_sessions: 20, mean: 0.5},
+        buckets: [
+          %{
+            regime: @regime,
+            n_closes: 40,
+            n_sessions: 20,
+            mean: 0.5,
+            sd: 0.3,
+            lcb95_adjusted: 0.3
+          }
+        ]
+      }
+    }
+
+    srcs = sources([rec]) |> Map.put(:trading_system, {:ok, %{records: [paper]}})
+    plan = Plan.build(srcs, @regime)
+    assert [%{level: :strong, live_cell: %{level: :thin}}] = plan.live
+
+    {:ok, view} = Capital.build(srcs, plan, 100_000)
+    assert [{%Profile{level: :strong}, _, _}] = view.chosen
+  end
+
   test "trading_live down: no capital view, said plainly" do
     srcs = sources([]) |> Map.put(:trading_live, {:error, "unreachable"})
     assert {:error, msg} = Capital.build(srcs, Plan.build(srcs, @regime), 12_000)
