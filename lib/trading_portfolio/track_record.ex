@@ -35,7 +35,7 @@ defmodule TradingPortfolio.TrackRecord do
 
   import Ecto.Query
 
-  alias TradingPortfolio.{Capital, Plan, PlanJSON, Repo, Rules, Snapshots}
+  alias TradingPortfolio.{Capital, Plan, PlanJSON, Repo, Rules, Schedule, Snapshots}
   alias TradingPortfolio.Evidence.Close
   alias TradingPortfolio.TrackRecord.{SessionResult, StoredPlan}
 
@@ -69,11 +69,19 @@ defmodule TradingPortfolio.TrackRecord do
   The row to store for `run`: the plan for its label at Now, Target and
   every preset. JSON parts are round-tripped through JSON so a plan reads
   the same before and after storage. `{:skip, :no_regime_label}` when
-  trading_signal gave no label (there is no plan to judge).
+  trading_signal gave no label (there is no plan to judge);
+  `{:skip, :after_open}` for a snapshot taken at or after 09:30 ET, so a
+  plan is never built with data from the session it is judged on.
   """
   def plan_attrs(%{regime_label: nil}, _sources, _now), do: {:skip, :no_regime_label}
 
   def plan_attrs(run, sources, %DateTime{} = now) do
+    if Time.compare(DateTime.to_time(Schedule.ny(run.taken_at)), ~T[09:30:00]) == :lt,
+      do: build_attrs(run, sources, now),
+      else: {:skip, :after_open}
+  end
+
+  defp build_attrs(run, sources, now) do
     plan = Plan.build(sources, run.regime_label, now: run.taken_at, live_fills: :all)
     now_capital = Capital.now_capital(sources).value
     target = Capital.target_capital()
@@ -84,7 +92,7 @@ defmodule TradingPortfolio.TrackRecord do
 
     {:ok,
      %{
-       session_date: TradingPortfolio.Schedule.session_date(run.taken_at),
+       session_date: Schedule.session_date(run.taken_at),
        run_id: run.id,
        regime_label: run.regime_label,
        rules_version: Rules.version(),
@@ -337,7 +345,9 @@ defmodule TradingPortfolio.TrackRecord do
           n < @sessions_needed && "#{n} of #{@sessions_needed} sessions",
           (n > 0 and not ahead.actual) &&
             "not ahead of what was actually live (#{usd(totals.plan - totals.actual)})",
-          (n > 0 and not ahead.equal) &&
+          (n > 0 and not ahead.equal and totals.plan == totals.equal) &&
+            "identical to everything eligible switched on equally (the Now set held every measured eligible strategy)",
+          (n > 0 and not ahead.equal and totals.plan != totals.equal) &&
             "not ahead of everything eligible switched on equally (#{usd(totals.plan - totals.equal)})",
           (n > 0 and not ahead.nothing) && "not ahead of nothing on (#{usd(totals.plan)})"
         ],

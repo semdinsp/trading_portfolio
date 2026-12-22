@@ -220,8 +220,10 @@ phase 3; capital is phase 2.
    fingerprint, and the capital set at Now, Target and every preset) and
    `session_results` (written once after measuring). Triggers refuse
    UPDATE and foreign keys restrict deletes, so neither can be edited. No
-   plan is stored after the open: a missed 08:45 means no result for that
-   session, never a plan built with hindsight.
+   plan is stored from a snapshot taken at or after 09:30 ET (enforced
+   in `TrackRecord.plan_attrs/3`): a missed 08:45 means no result for
+   that session, never a plan built with hindsight. A day with no plan
+   (no regime label, or after the open) gets a short alert saying so.
 2. **The judged plan is the 08:45 one**, even when the label switches at
    09:31-09:45. The switch is shown and alerted, but judging the plan the
    app could make before the open is the honest test.
@@ -247,7 +249,12 @@ phase 3; capital is phase 2.
    session for the next close.
 7. **"Unproven" until 20 counted sessions and ahead of all three in
    total**, as the brief asks. Each shortfall is named (sessions so far,
-   or which alternative it is not ahead of, and by how much).
+   or which alternative it is not ahead of, and by how much). When the
+   Now set holds every eligible strategy, following the plan and
+   everything eligible are identical; that is not "ahead", and the
+   reason says they are identical rather than showing a $0 shortfall.
+   "Actually live" includes trading_live's simulated fills, consistent
+   with decision 9 above (simulated strategies count as running).
 8. **Morning alert through `notifier`,** Telegram only (`:info`), via this
    app's Oban `notifications` queue, like the other apps' notifier setup
    but using Oban since this app has it. It sends the label, running

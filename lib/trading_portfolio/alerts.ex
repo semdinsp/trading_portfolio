@@ -43,7 +43,9 @@ defmodule TradingPortfolio.Alerts do
 
     keep = live && Enum.count(live, &(&1["action"] == "keep"))
     pause = live && Enum.filter(live, &(&1["action"] == "consider_pausing"))
-    paper = length(plan["paper_candidates"] || [])
+    # Strong only (action "candidate"), the same set the track record and
+    # the capital engine count; Leaning rows are "watch".
+    paper = Enum.count(plan["paper_candidates"] || [], &(&1["action"] == "candidate"))
 
     running =
       if live,
@@ -90,7 +92,7 @@ defmodule TradingPortfolio.Alerts do
           "Label #{stored.regime_label} (last known; confirmed after 09:30).",
           running,
           set,
-          "Paper candidates: #{paper}.",
+          "Paper candidates (Strong): #{paper}.",
           record,
           "Simulated from past results."
         ],
@@ -99,6 +101,25 @@ defmodule TradingPortfolio.Alerts do
 
     {"plan for #{Calendar.strftime(stored.session_date, "%a %d %b")} (#{stored.regime_label})",
      body}
+  end
+
+  @doc "Send the no-plan-today alert. Always `:ok`."
+  def no_plan(session_date, reason, opts \\ []) do
+    {title, body} = no_plan_text(session_date, reason)
+    notify(title, body, opts)
+  end
+
+  @doc "Title and body of the no-plan alert. Pure."
+  def no_plan_text(session_date, reason) do
+    why =
+      case reason do
+        :no_regime_label -> "trading_signal gave no regime label at 08:45"
+        :after_open -> "the snapshot was taken after the open"
+        other -> inspect(other)
+      end
+
+    {"no plan stored for #{Calendar.strftime(session_date, "%a %d %b")}",
+     "No plan was stored today: #{why}. Today won't count in the track record."}
   end
 
   @doc "Title and body of the switched alert. Pure."

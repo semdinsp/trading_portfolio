@@ -1030,7 +1030,8 @@ defmodule TradingPortfolioWeb.PortfolioLive do
           equally, and nothing on, over {@s.sessions} sessions.
         </span>
         Each plan is stored before the open and judged at Now. Every trade counts at the same
-        dollars at risk, so this compares which strategies were on, not their size.
+        dollars at risk, so this compares which strategies were on, not their size. "Actually
+        live" includes trading_live's simulated fills, like the running strategies above.
       </.answer>
 
       <div :if={@s.sessions > 0} class="overflow-x-auto">

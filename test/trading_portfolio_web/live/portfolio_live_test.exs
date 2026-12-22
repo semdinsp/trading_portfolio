@@ -232,7 +232,9 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
       alias TradingPortfolio.{Repo, TrackRecord}
       alias TradingPortfolio.TrackRecord.SessionResult
 
-      now = DateTime.utc_now()
+      # Plans are stored only from a snapshot taken before the open.
+      today = Schedule.session_date(DateTime.utc_now())
+      now = DateTime.new!(today, ~T[08:45:00], "America/New_York")
       run = snapshot(good_sources(), now: now)
       {:ok, sp} = TrackRecord.store_plan(run, Snapshots.sources(run), now: now)
 
@@ -250,7 +252,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
         trades: %{"session" => 4},
         strategies: [],
         notes: [],
-        evaluated_at: now
+        evaluated_at: Snapshots.stored_time(now)
       })
 
       {:ok, _view, html} = live(conn, ~p"/")

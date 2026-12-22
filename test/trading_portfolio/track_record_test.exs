@@ -153,6 +153,13 @@ defmodule TradingPortfolio.TrackRecordTest do
       assert ["not ahead of everything eligible switched on equally (-$20.00)"] = s.reasons
     end
 
+    test "a plan identical to everything eligible says so instead of a $0 shortfall" do
+      s = TrackRecord.summary(for _ <- 1..20, do: result(2.0, 1.0, 2.0))
+      assert s.status == :unproven
+      assert [reason] = s.reasons
+      assert reason =~ "identical to everything eligible"
+    end
+
     test "losing overall is not ahead of nothing on" do
       s = TrackRecord.summary(for _ <- 1..20, do: result(-1.0, -5.0, -5.0))
       assert s.status == :unproven
@@ -193,6 +200,14 @@ defmodule TradingPortfolio.TrackRecordTest do
       assert_raise Postgrex.Error, ~r/append-only|refuse|not allowed|cannot/i, fn ->
         Repo.update_all(StoredPlan, set: [regime_label: "stressed|down"])
       end
+    end
+
+    test "a snapshot taken at or after the open never becomes a stored plan" do
+      {:ok, late} =
+        Snapshots.record(Fixtures.sources(records()), "pre_open", now: ny(@d, ~T[09:30:00]))
+
+      assert {:skip, :after_open} = TrackRecord.store_plan(late, Snapshots.sources(late))
+      assert TrackRecord.stored_plan(@d) == nil
     end
 
     test "no regime label means no plan to store" do
@@ -280,6 +295,40 @@ defmodule TradingPortfolio.TrackRecordTest do
       now = Enum.find(sp.capitals, &(&1["kind"] == "now"))
 
       for s <- now["set"], do: assert(body =~ "#{s["app"]} #{s["version_id"]}")
+    end
+
+    test "the morning alert counts Strong paper candidates only" do
+      sp = %{
+        session_date: @d,
+        regime_label: "normal|up",
+        capitals: [
+          %{
+            "kind" => "now",
+            "capital" => 12_000.0,
+            "set" => [],
+            "expected_usd_per_session" => 0.0
+          }
+        ],
+        plan: %{
+          "live_now" => [],
+          "paper_candidates" => [
+            %{"action" => "candidate"},
+            %{"action" => "candidate"},
+            %{"action" => "watch"}
+          ]
+        }
+      }
+
+      {_title, body} = Alerts.morning_text(sp, TrackRecord.summary([]))
+      assert body =~ "Paper candidates (Strong): 2."
+      assert body =~ "Nothing fits at Now ($12,000)"
+    end
+
+    test "a day with no stored plan is alerted, and says it won't count" do
+      {title, body} = Alerts.no_plan_text(@d, :no_regime_label)
+      assert title == "no plan stored for Mon 05 Oct"
+      assert body =~ "trading_signal gave no regime label"
+      assert body =~ "won't count"
     end
 
     test "the switched text keeps the morning plan as the judged one" do

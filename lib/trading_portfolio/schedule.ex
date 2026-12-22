@@ -62,6 +62,10 @@ defmodule TradingPortfolio.Schedule do
             broadcast({:plan_stored, stored.session_date})
             Alerts.morning(stored, TrackRecord.summary(TrackRecord.results()), opts)
 
+          {:skip, reason} = other ->
+            Logger.warning("[Schedule] no plan stored for #{run.id}: #{inspect(other)}")
+            Alerts.no_plan(session_date(run.taken_at), reason, opts)
+
           other ->
             Logger.warning("[Schedule] no plan stored for #{run.id}: #{inspect(other)}")
         end

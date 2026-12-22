@@ -58,7 +58,8 @@ held overnight still count. Until then the page shows today as
 provisional. Four results are compared:
 
 - following the plan (the Now capital set);
-- what was actually live (every trading_live strategy that traded);
+- what was actually live (every trading_live strategy that traded, real
+  and simulated fills, as for running strategies);
 - everything eligible, switched on equally;
 - nothing on.
 
@@ -69,7 +70,9 @@ are kept beside it. Only trading_live serves trade-level results, so
 eligible paper candidates are listed as not measured. The verdict is
 **unproven** until 20 counted sessions in which following the plan is
 ahead of all three in total. A session whose plan was built while
-trading_live was down is stored but not counted.
+trading_live was down is stored but not counted. No plan is stored from a
+snapshot taken at or after 09:30 ET, and a day with no plan (for example
+no regime label at 08:45) is alerted and doesn't count.
 
 ## Morning alert
 
