@@ -40,6 +40,12 @@ old Mac mini).
 
 ```bash
 mix portfolio.snapshot                    # read every source, store, print today's plan
+
+`mix portfolio.capital [--levels exploratory] [--live-fills real] [--json]`
+takes a snapshot the same way and prints the capital view at Now and
+Target, what changes between them, and the table across presets
+(simulated from past results). The MCP tool `get_capital_plan` serves the
+same from the latest snapshot.
 mix portfolio.snapshot --regime calm|up   # the alternative for another label
 mix portfolio.token "claude code"         # a read-only token for this app's /mcp
 ```

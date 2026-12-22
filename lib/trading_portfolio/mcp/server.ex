@@ -45,6 +45,7 @@ defmodule TradingPortfolio.MCP.Server do
   component(TradingPortfolio.MCP.Tools.GetRules)
   component(TradingPortfolio.MCP.Tools.GetSourceHealth)
   component(TradingPortfolio.MCP.Tools.GetPlan)
+  component(TradingPortfolio.MCP.Tools.GetCapitalPlan)
 
   @impl true
   def init(_client_info, frame), do: {:ok, frame}

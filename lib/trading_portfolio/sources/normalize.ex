@@ -292,11 +292,24 @@ defmodule TradingPortfolio.Sources.Normalize do
              max_positions: b["max_positions"]
            }
          end),
-       exposures: state["exposures"] || []
+       exposures: state["exposures"] || [],
+       # strategy_id => [%{symbol, bucket, side}] from trading_live's own
+       # exposure config (direction x beta), so a long put is :short_market.
+       strategy_exposures:
+         Map.new(state["strategies"] || [], fn st ->
+           {st["strategy_id"],
+            Enum.map(st["symbols"] || [], fn x ->
+              %{symbol: x["symbol"], bucket: x["bucket"], side: market_side(x["exposure"])}
+            end)}
+         end)
      }}
   end
 
   def allocation_limits(_), do: {:error, "unexpected get_allocation_state shape"}
+
+  defp market_side("long_market"), do: :long_market
+  defp market_side("short_market"), do: :short_market
+  defp market_side(_), do: :unmapped
 
   # --- helpers --------------------------------------------------------
 
