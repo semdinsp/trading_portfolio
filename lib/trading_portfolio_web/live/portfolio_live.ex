@@ -13,6 +13,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   import TradingPortfolioWeb.PortfolioComponents
 
   alias TradingPortfolio.{Capital, Plan, PlanDiff, RegimeChecks, Schedule, Snapshots, TrackRecord}
+  alias TradingPortfolio.Snapshots.Cache
 
   # What a down source takes away, for the strip at the top.
   @missing %{
@@ -52,13 +53,16 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   @impl true
   def handle_info({:portfolio_updated, _what}, socket), do: {:noreply, load(socket)}
 
-  # Re-read every minute so an open page notices a missed run, a new day,
-  # or a regime check, even if no broadcast arrives.
-  def handle_info(:tick, socket), do: {:noreply, load(socket)}
+  # Check every minute so an open page notices a missed run, a new day, or
+  # a regime check, even if no broadcast arrives. Only small queries run
+  # here; everything is rebuilt only when one of them changed.
+  def handle_info(:tick, socket), do: {:noreply, refresh(socket)}
 
   @impl true
   def handle_event("live_fills", %{"choice" => v}, socket) when v in ~w(all real),
-    do: {:noreply, socket |> assign(live_fills: String.to_existing_atom(v)) |> recompute()}
+    do:
+      {:noreply,
+       socket |> assign(live_fills: String.to_existing_atom(v)) |> build_plans() |> recompute()}
 
   def handle_event("levels", %{"choice" => v}, socket) when v in ~w(strong exploratory),
     do: {:noreply, socket |> assign(levels: String.to_existing_atom(v)) |> recompute()}
@@ -107,27 +111,69 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   # --- loading --------------------------------------------------------
 
-  defp load(socket) do
+  # What the page is built from, by cheap queries only (no blobs).
+  defp inputs do
     now = DateTime.utc_now()
     today = Schedule.session_date(now)
     run = Snapshots.latest()
     prev = run && Snapshots.previous_session_run(run)
+    check = RegimeChecks.for_date(today)
+    %{now: now, today: today, run: run, prev: prev, check: check}
+  end
+
+  defp key(%{run: run, prev: prev, today: today, check: check}),
+    do: {run && run.id, prev && prev.id, today, check}
+
+  defp refresh(socket) do
+    i = inputs()
+
+    if key(i) == socket.assigns.load_key do
+      a = socket.assigns
+      assign(socket, now: i.now, stale: a.run && stale(a.run, i.now, i.today))
+    else
+      load(socket, i)
+    end
+  end
+
+  defp load(socket, i \\ inputs()) do
+    sources = i.run && Cache.sources(i.run)
 
     socket
     |> assign(
-      now: now,
-      today: today,
-      run: run,
-      sources: run && Snapshots.sources(run),
-      prev_run: prev,
-      prev_sources: prev && Snapshots.sources(prev),
-      check: RegimeChecks.for_date(today)
+      load_key: key(i),
+      now: i.now,
+      today: i.today,
+      run: i.run,
+      sources: sources,
+      health: Plan.health(sources || %{}),
+      prev_run: i.prev,
+      check: i.check,
+      track: TrackRecord.record(today: i.today, run: i.run, sources: sources)
     )
-    |> then(fn s ->
-      track = TrackRecord.record(today: today, run: run, sources: s.assigns.sources)
-      assign(s, track: track)
-    end)
+    |> build_plans()
     |> recompute()
+  end
+
+  # Plans depend only on the snapshot and the live-fills choice, never on
+  # capital or limits: build every label's once here, not on each event.
+  defp build_plans(%{assigns: %{run: nil}} = socket),
+    do: assign(socket, plans: %{}, prev_plans: %{})
+
+  defp build_plans(socket) do
+    a = socket.assigns
+    opts = [live_fills: a.live_fills, now: a.run.taken_at]
+    plans = Map.new(Plan.labels(), &{&1, Plan.build(a.sources, &1, opts)})
+
+    prev_plans =
+      if a.prev_run do
+        prev_sources = Cache.sources(a.prev_run)
+        prev_opts = [live_fills: a.live_fills, now: a.prev_run.taken_at]
+        Map.new(Plan.labels(), &{&1, Plan.build(prev_sources, &1, prev_opts)})
+      else
+        %{}
+      end
+
+    assign(socket, plans: plans, prev_plans: prev_plans)
   end
 
   defp recompute(%{assigns: %{run: nil}} = socket),
@@ -138,8 +184,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
     src = a.sources
     {primary, label_status} = primary_label(a.run, a.check)
     label = a.view_regime || primary
-    opts = [live_fills: a.live_fills, now: a.run.taken_at]
-    plan = label && Plan.build(src, label, opts)
+    plan = label && plan_for(a.plans, label, a)
 
     now_info = Capital.now_capital(src)
     now_capital = a.now_override || now_info.value
@@ -156,7 +201,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
     alternatives =
       for l <- Plan.labels(), l != label do
-        alt = Plan.build(src, l, opts)
+        alt = plan_for(a.plans, l, a)
 
         fits =
           case Capital.build(src, alt, now_capital, cap_opts) do
@@ -167,9 +212,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         %{label: l, plan: alt, fits_now: fits, primary?: l == primary}
       end
 
-    prev_plan =
-      a.prev_sources && label &&
-        Plan.build(a.prev_sources, label, live_fills: a.live_fills, now: a.prev_run.taken_at)
+    prev_plan = label && a.prev_run && plan_for(a.prev_plans, label, a, a.prev_run)
 
     {now_view, cmp_view, cap_error} =
       case {cap_now, cap_cmp} do
@@ -204,6 +247,16 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       alternatives: alternatives,
       diff: plan && PlanDiff.diff(prev_plan, plan)
     )
+  end
+
+  # A label outside Plan.labels/0 (an unexpected one from trading_signal)
+  # isn't prebuilt.
+  defp plan_for(plans, label, a, run \\ nil) do
+    run = run || a.run
+
+    Map.get_lazy(plans, label, fn ->
+      Plan.build(Cache.sources(run), label, live_fills: a.live_fills, now: run.taken_at)
+    end)
   end
 
   defp primary_label(run, check) do
@@ -415,7 +468,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
             </:aside>
             <.strip :if={@stale} kind={:error} id="stale-strip">{@stale}</.strip>
             <.strip
-              :for={h <- (@plan && @plan.health) || Plan.health(@sources)}
+              :for={h <- (@plan && @plan.health) || @health}
               :if={h.status != :ok}
               kind={:error}
             >
@@ -426,7 +479,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
             <.strip :for={w <- @now_info.warnings} kind={:warning}>{w}</.strip>
             <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-base-300 border border-base-300">
               <div
-                :for={h <- Plan.health(@sources)}
+                :for={h <- @health}
                 class="bg-base-200 px-3 py-2 flex items-center gap-2"
               >
                 <span class={[
