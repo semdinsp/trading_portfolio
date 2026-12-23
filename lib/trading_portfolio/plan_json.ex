@@ -46,6 +46,16 @@ defmodule TradingPortfolio.PlanJSON do
               },
               level: r.level,
               action: r.action,
+              # trading_live runs every strategy in every regime; this says
+              # whether today's label is one its evidence supports.
+              regime_fit: r.fit,
+              meant_for: r.meant_for,
+              today: %{
+                session_date: plan.session_date,
+                closes: r.today.closes,
+                r: round4(r.today.r),
+                pnl_net: round4(r.today.pnl_net)
+              },
               notes: r.notes
             }
           end,

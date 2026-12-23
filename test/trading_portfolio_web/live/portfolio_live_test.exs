@@ -96,6 +96,16 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert legend =~ "20+ closes, 10+ sessions"
   end
 
+  test "running strategies show their regime fit and today's trades", %{conn: conn} do
+    snapshot(good_sources())
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert view |> element("#running-summary") |> render() =~ "fit normal|up"
+    row = view |> element("#live-#{@id}") |> render()
+    assert row =~ "fits today"
+    assert row =~ "for normal|up"
+  end
+
   test "a zero or missing return is muted; DIVERGING forces red" do
     alias TradingPortfolioWeb.PortfolioComponents, as: PC
     assert render_component(&PC.signed/1, value: nil) =~ "text-base-content/50"

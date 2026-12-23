@@ -137,6 +137,25 @@ on hover. When paper is positive and live is negative, the row carries a
 `warning` bordered **DIVERGING** badge and the live figure is shown in
 `error`, whatever the sample size; such a row never shows "keep".
 
+### Regime fit and Today
+
+trading_live runs every active strategy in every regime: its gate has
+not checked regime since 2026-10-17. So the running table says, per
+strategy, whether today's label is one its evidence supports:
+
+- `fits today` (`info`): Strong or Leaning in today's label.
+- `off-regime` (`warning`): Strong or Leaning only in other labels,
+  listed underneath as "for …". It is running on a day its evidence
+  doesn't cover.
+- `unproven` (muted): Strong or Leaning in no label yet.
+
+"Strong or Leaning" uses the same combined paper/live level as the
+Combined column, for each of the nine labels. **Today** is the closes
+entered in today's NY session, in the fill sample the toggle picks, as
+of the snapshot's time (16:15 after the close). The line above the table
+totals both. Neither changes the suggestion; off-regime pausing is one
+of the plan variants the track record scores.
+
 ### Real fills / All fills toggle
 
 The Live now section header carries a two-state toggle, **All fills** |
