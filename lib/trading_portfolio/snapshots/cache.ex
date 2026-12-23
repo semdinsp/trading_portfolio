@@ -17,6 +17,12 @@ defmodule TradingPortfolio.Snapshots.Cache do
 
   @doc "`Snapshots.sources/1`, decoded once per run."
   def sources(%Run{id: id} = run) do
+    # Not started (a node that picked up this code without a restart):
+    # read directly rather than fail the page.
+    if :ets.whereis(@table) == :undefined, do: Snapshots.sources(run), else: cached(id, run)
+  end
+
+  defp cached(id, run) do
     case :ets.lookup(@table, id) do
       [{^id, _at, sources}] ->
         sources
