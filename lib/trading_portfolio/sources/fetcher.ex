@@ -135,11 +135,26 @@ defmodule TradingPortfolio.Sources.Fetcher do
     end
   end
 
+  # get_pnl_now names the account; get_account_equity adds when the figure
+  # was observed and the base currency's USD rate. If that second call
+  # fails, the get_pnl_now figure stands on its own (no rate).
   defp do_fetch(:trading_risk) do
-    with {:ok, raw} <- McpClient.call(:trading_risk, "get_pnl_now") do
-      Normalize.net_liquidation(raw)
+    with {:ok, raw} <- McpClient.call(:trading_risk, "get_pnl_now"),
+         {:ok, nl} <- Normalize.net_liquidation(raw) do
+      {:ok, with_equity(nl)}
     end
   end
+
+  defp with_equity(%{account_id: id} = nl) when is_binary(id) do
+    with {:ok, body} <- McpClient.call(:trading_risk, "get_account_equity", %{account_id: id}),
+         {:ok, eq} <- Normalize.account_equity(body) do
+      eq
+    else
+      _ -> nl
+    end
+  end
+
+  defp with_equity(nl), do: nl
 
   defp last_session_regime do
     today = Date.utc_today()

@@ -58,7 +58,8 @@ defmodule TradingPortfolio.MCP.Tools.GetCapitalPlan do
        %{
          snapshot_run_id: run.id,
          warnings: plan.warnings ++ now.warnings,
-         now: Map.put(CapitalJSON.render(n), :capital_source, now.source),
+         now:
+           Map.merge(CapitalJSON.render(n), %{capital_source: now.source, capital_note: now.note}),
          target: CapitalJSON.render(t),
          now_to_target: CapitalJSON.compare(Capital.compare(n, t)),
          presets: table

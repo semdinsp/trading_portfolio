@@ -308,6 +308,31 @@ defmodule TradingPortfolio.Sources.Normalize do
 
   def net_liquidation(_), do: {:error, "no NetLiquidation for an active account"}
 
+  @doc """
+  trading_risk `get_account_equity`: net liquidation in its base currency,
+  when it was observed, and the base currency's rate to USD (nil when
+  trading_risk holds none; never guessed).
+  """
+  def account_equity(%{"net_liquidation" => v, "base_currency" => cur} = r) when is_binary(cur) do
+    case num(v) do
+      nil ->
+        {:error, "get_account_equity has no numeric net_liquidation"}
+
+      value ->
+        {:ok,
+         %{
+           value: value,
+           currency: cur,
+           account_id: r["account_id"],
+           as_of: r["as_of"],
+           usd_rate: num(get_in(r, ["fx_to_usd", cur])),
+           fx_as_of: r["fx_as_of"]
+         }}
+    end
+  end
+
+  def account_equity(_), do: {:error, "unexpected get_account_equity shape"}
+
   @doc "trading_live `get_allocation_state` → limits as fractions of equity."
   def allocation_limits(%{"settings" => s} = state) do
     {:ok,

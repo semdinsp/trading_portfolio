@@ -1,5 +1,8 @@
 # Handoff prompt for trading_risk
 
+> **Done** (trading_risk PR #108, `get_account_equity`). trading_portfolio
+> reads it since 2026-12-22. Kept for the record.
+
 Paste into a Claude Code session in `trading_risk/`.
 
 ---
