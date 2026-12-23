@@ -1,0 +1,154 @@
+defmodule TradingPortfolioWeb.PortfolioLive.View do
+  @moduledoc """
+  Pure helpers behind the plan page: which label is primary, the stale
+  note, what each source supplied, capital table rows and cells. No
+  socket, no I/O; the panels and the LiveView call these.
+  """
+
+  import TradingPortfolioWeb.PortfolioComponents, only: [ny_time: 1, usd: 1]
+
+  alias TradingPortfolio.{Capital, Plan, Schedule, Snapshots}
+
+  # What a down source takes away, for the strip at the top.
+  @missing %{
+    trading_system: "its paper versions are not screened",
+    trading_options_sim: "its paper versions are not screened",
+    trading_pairs: "its paper versions are not screened",
+    trading_live: "what is live now, its limits, and the whole capital view",
+    trading_signal: "today's regime label: pick a label under Alternatives",
+    trading_risk: "net liquidation: Now uses the setting"
+  }
+  @morning_run_by ~T[08:50:00]
+  @paper_apps Plan.paper_apps()
+
+  def primary_label(run, check) do
+    case check do
+      %{status: "confirmed", label: l} ->
+        {l, {:info, "confirmed after the open#{evaluated(check)}"}}
+
+      %{status: "switched", label: l} ->
+        {l,
+         {:warning,
+          "switched after the open: the 08:45 plan was for #{check.morning_label || "no label"}; " <>
+            "trading_signal evaluated #{l}#{evaluated(check)}, so its alternative is now the plan"}}
+
+      %{status: "unconfirmed"} ->
+        {check.morning_label || run.regime_label,
+         {:warning,
+          "unconfirmed: trading_signal had not evaluated today's label by 09:45. " <>
+            "Read the alternatives as well"}}
+
+      nil ->
+        {run.regime_label,
+         {:info, "last known label from the #{run.kind} snapshot; confirmed after the open"}}
+    end
+  end
+
+  def evaluated(%{evaluated_at: %DateTime{} = t}), do: " (evaluated #{ny_time(t)})"
+  def evaluated(_), do: ""
+
+  def stale(run, now, today) do
+    hours = DateTime.diff(now, run.taken_at, :hour)
+    run_date = Schedule.session_date(run.taken_at)
+    ny_now = now |> Schedule.ny() |> DateTime.to_time()
+
+    cond do
+      Schedule.trading_day?(today) and run_date != today and
+          Time.compare(ny_now, @morning_run_by) != :lt ->
+        "no snapshot yet today: the 08:45 run has not happened (is the server running?). " <>
+          "Everything below is from #{ny_time(run.taken_at)}"
+
+      hours >= Snapshots.stale_hours() ->
+        "the latest snapshot is #{hours} hours old (#{ny_time(run.taken_at)}): " <>
+          "everything below is from then"
+
+      true ->
+        nil
+    end
+  end
+
+  def compare({:ok, a}, {:ok, b}), do: Capital.compare(a, b)
+  def compare(_, _), do: nil
+
+  def base_limits(src) do
+    case Capital.limits(src) do
+      {:ok, l} -> l
+      _ -> nil
+    end
+  end
+
+  def missing(app), do: Map.get(@missing, app, "its data")
+
+  # What an "ok" source supplied to the snapshot, in a few words. Real
+  # data in the tile shows the source is up without relying on colour.
+  def health_fact(app, {:ok, %{records: recs}}, _now)
+      when app in @paper_apps,
+      do: "#{length(recs)} on paper"
+
+  def health_fact(:trading_live, {:ok, %{records: recs}}, _now),
+    do: "#{Enum.count(recs, & &1[:live?])} running"
+
+  def health_fact(:trading_signal, {:ok, %{label: label} = r}, _now) when is_binary(label),
+    do: if(r[:source] == :last_session, do: "#{label} (last session)", else: label)
+
+  def health_fact(
+        :trading_risk,
+        {:ok, %{value: v, currency: cur}},
+        %{source: :trading_risk} = now
+      )
+      when is_number(v),
+      do: if(cur in ["USD", nil], do: usd(v), else: "#{usd(now.value)} (#{cur})")
+
+  def health_fact(:trading_risk, {:ok, %{value: v, currency: cur}}, _now) when is_number(v),
+    do: "#{round(v)} #{cur}"
+
+  def health_fact(_app, _source, _now), do: "ok"
+
+  # Up, but nothing in it: worth a look (amber), not an error.
+  def supplied_nothing?({:ok, %{records: []}}), do: true
+  def supplied_nothing?(_), do: false
+
+  def edited?(nil), do: false
+
+  def edited?(o),
+    do:
+      Enum.any?([o.risk_per_trade, o.max_open_risk, o.max_gross_notional], &is_number/1) or
+        Enum.any?(o.buckets, fn {_, b} -> Enum.any?(Map.values(b), &is_number/1) end)
+
+  # Strategy rows for the side-by-side Now / compare table, in one order.
+  def capital_rows({:ok, now}, {:ok, cmp}) do
+    ids = fn v -> Enum.map(v.chosen, fn {p, _, _} -> p.version_id end) end
+    order = Enum.uniq(ids.(cmp) ++ ids.(now))
+    profiles = Map.new(now.chosen ++ cmp.chosen, fn {p, _, _} -> {p.version_id, p} end)
+    Enum.map(order, &%{profile: profiles[&1], now: cell(now, &1), cmp: cell(cmp, &1)})
+  end
+
+  def capital_rows(_, _), do: []
+
+  def cell(view, id) do
+    case Enum.find(view.chosen, fn {p, _, _} -> p.version_id == id end) do
+      {_, s, e} ->
+        {:in, s, e}
+
+      nil ->
+        case Enum.find(view.no_fit, &(&1.profile.version_id == id)) do
+          %{min_capital: c, limit: l} ->
+            {:out, "fits from #{usd(c)} (#{limit_text(l)})"}
+
+          nil ->
+            case Enum.find(view.skipped, &(&1.profile.version_id == id)) do
+              %{reason: r} -> {:out, r}
+              nil -> {:out, "not in the set"}
+            end
+        end
+    end
+  end
+
+  def limit_text({:bucket_open_risk, b}), do: "#{b} bucket open risk"
+  def limit_text({:bucket_gross_notional, b}), do: "#{b} bucket notional"
+  def limit_text(name), do: name |> to_string() |> String.replace("_", " ")
+
+  def count(rows, action), do: Enum.count(rows || [], &(&1.action == action))
+
+  def running(plan), do: Enum.filter(plan.live || [], & &1.record.live?)
+end
