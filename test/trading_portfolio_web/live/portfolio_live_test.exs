@@ -26,6 +26,16 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert html =~ "mix portfolio.snapshot"
   end
 
+  test "the minute check picks up a new snapshot even without a broadcast", %{conn: conn} do
+    snapshot(good_sources(), kind: "pre_open", now: DateTime.add(DateTime.utc_now(), -60))
+    {:ok, view, html} = live(conn, ~p"/")
+    assert html =~ "snapshot pre_open"
+
+    snapshot(good_sources(), kind: "manual")
+    send(view.pid, :tick)
+    assert render(view) =~ "snapshot manual"
+  end
+
   test "sections in the design order, full version_ids, labels, and no reserved words",
        %{conn: conn} do
     snapshot(good_sources())

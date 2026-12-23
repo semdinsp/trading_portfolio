@@ -14,6 +14,7 @@ defmodule TradingPortfolio.Application do
       {Phoenix.PubSub, name: TradingPortfolio.PubSub},
       {Oban, Application.fetch_env!(:trading_portfolio, Oban)},
       TradingPortfolio.MCP.CallGuard,
+      TradingPortfolio.Snapshots.Cache,
       # Binds no port: registers the transport the /mcp plug talks to,
       # riding on the Endpoint. Tests force it on (Plug.Test has no
       # listening socket), same as trading_pairs and trading_live.
