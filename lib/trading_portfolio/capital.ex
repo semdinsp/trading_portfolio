@@ -135,29 +135,41 @@ defmodule TradingPortfolio.Capital do
     }
   end
 
+  @fx_stale_days 4
+
   @doc """
   The "Now" capital: trading_risk's latest net liquidation in USD, else
-  the setting. There is no FX source, so a non-USD figure is not
-  converted: the setting is used and a warning says why. Also warns when
+  the setting. A non-USD figure is converted with trading_risk's rate for
+  that currency (`get_account_equity`), and `note` shows the sum; with no
+  rate the setting is used and a warning says why. A rate older than
+  #{@fx_stale_days} days is used but warned. Also warns when
   trading_live's `account_equity` differs from Now by more than 10%.
   """
-  def now_capital(sources) do
+  def now_capital(sources, now \\ DateTime.utc_now()) do
     fallback = Keyword.get(settings(), :now, 12_000) * 1.0
 
-    {value, source, warnings} =
+    {value, source, note, warnings} =
       case Map.get(sources, :trading_risk) do
         {:ok, %{value: v, currency: cur}} when cur in ["USD", nil] ->
-          {v, :trading_risk, []}
+          {v, :trading_risk, nil, []}
+
+        {:ok, %{value: v, currency: cur, usd_rate: rate} = nl}
+        when is_number(rate) and rate > 0 ->
+          usd = v * rate
+
+          {usd, :trading_risk,
+           "net liquidation #{round(v)} #{cur} × #{rate} USD/#{cur} = #{round(usd)} USD" <>
+             as_of_text(nl[:fx_as_of]), stale_fx(nl[:fx_as_of], cur, now)}
 
         {:ok, %{value: v, currency: cur}} ->
-          {fallback, :setting,
+          {fallback, :setting, nil,
            [
-             "net liquidation is #{round(v)} #{cur}; no FX rate source to convert it to USD, so the " <>
+             "net liquidation is #{round(v)} #{cur}; trading_risk has no #{cur} to USD rate, so the " <>
                "Now setting (#{round(fallback)} USD) is used"
            ]}
 
         _ ->
-          {fallback, :setting, ["trading_risk is down: using the Now setting"]}
+          {fallback, :setting, nil, ["trading_risk is down: using the Now setting"]}
       end
 
     equity =
@@ -175,8 +187,27 @@ defmodule TradingPortfolio.Capital do
             ],
         else: warnings
 
-    %{value: value, currency: "USD", source: source, warnings: warnings}
+    %{value: value, currency: "USD", source: source, note: note, warnings: warnings}
   end
+
+  defp as_of_text(at) when is_binary(at), do: " (rate as of #{String.slice(at, 0, 10)})"
+  defp as_of_text(_), do: ""
+
+  defp stale_fx(at, cur, now) when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, t, _} ->
+        days = DateTime.diff(now, t, :day)
+
+        if days > @fx_stale_days,
+          do: ["the #{cur} to USD rate is #{days} days old (from trading_risk)"],
+          else: []
+
+      _ ->
+        []
+    end
+  end
+
+  defp stale_fx(_, _, _), do: []
 
   def target_capital, do: Keyword.get(settings(), :target, 100_000) * 1.0
 

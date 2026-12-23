@@ -297,4 +297,22 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
 
     assert {:error, _} = Normalize.net_liquidation(%{"active_balances" => %{}})
   end
+
+  test "account_equity reads the base currency's USD rate, nil when trading_risk has none" do
+    body = %{
+      "account_id" => "U1",
+      "base_currency" => "CAD",
+      "net_liquidation" => "12058.59",
+      "fx_to_usd" => %{"CAD" => "0.69702", "USD" => "1"},
+      "fx_as_of" => "2026-12-23T04:40:39Z"
+    }
+
+    assert {:ok, %{value: 12058.59, currency: "CAD", usd_rate: 0.69702}} =
+             Normalize.account_equity(body)
+
+    assert {:ok, %{usd_rate: nil}} =
+             Normalize.account_equity(put_in(body, ["fx_to_usd", "CAD"], nil))
+
+    assert {:error, _} = Normalize.account_equity(%{"net_liquidation" => nil})
+  end
 end

@@ -21,7 +21,7 @@ defmodule TradingPortfolio.Sources.ReadOnly do
     trading_live:
       ~w(list_strategies list_trades get_expectancy_by_regime_all get_allocation_state),
     trading_signal: ~w(get_current_regime list_regime_sessions),
-    trading_risk: ~w(get_pnl_now get_net_liquidation_history),
+    trading_risk: ~w(get_pnl_now get_account_equity get_net_liquidation_history),
     trading_system: ~w(),
     trading_options_sim: ~w(),
     trading_pairs: ~w()

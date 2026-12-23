@@ -612,6 +612,13 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                       phx-debounce="400"
                       class="input input-sm rounded-none font-data w-36"
                     />
+                    <span
+                      :if={@now_info.note && !@now_override}
+                      id="now-fx-note"
+                      class="font-data text-[10px] text-base-content/50"
+                    >
+                      {@now_info.note}
+                    </span>
                   </label>
                   <label class="flex flex-col gap-1">
                     <span class="text-[11px] uppercase tracking-wide text-base-content/60">

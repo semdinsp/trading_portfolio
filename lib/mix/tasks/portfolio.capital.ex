@@ -59,7 +59,11 @@ defmodule Mix.Tasks.Portfolio.Capital do
         snapshot_run_id: run.id,
         source_health: plan.health,
         warnings: plan.warnings ++ now.warnings,
-        now: Map.put(CapitalJSON.render(now_view), :capital_source, now.source),
+        now:
+          Map.merge(CapitalJSON.render(now_view), %{
+            capital_source: now.source,
+            capital_note: now.note
+          }),
         target: CapitalJSON.render(target_view),
         now_to_target: CapitalJSON.compare(Capital.compare(now_view, target_view)),
         presets: table

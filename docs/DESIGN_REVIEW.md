@@ -120,8 +120,8 @@ recognised as a write.
   could be dozens of full-sample cells, and 5% of them pass by luck. Read
   the Strong list against the "could pass by luck" number every day.
 - **Currency.** Net liquidation comes from IBKR in the account's base
-  currency (CAD). No source exposes FX rates. Phase 2 needs either a rate
-  source or a "Now" setting entered in USD.
+  currency (CAD). Resolved 2026-12-22: trading_risk's `get_account_equity`
+  returns the base currency's USD rate, and Now is converted with it.
 - **trading_live `account_equity`** is an operator setting, not net
   liquidation. The prompt's >10% divergence warning will fire today
   ($7,000 against roughly $12k).
@@ -164,9 +164,12 @@ phase 3; capital is phase 2.
    the peak of the set's real overlapping trades, not on averages. A
    strategy that doesn't raise expected dollars per dollar of the set's
    worst session is skipped with that reason. Unused capital is idle.
-7. **Now** is trading_risk's net liquidation when it is in USD. There is
-   no FX source (gap 7), so a CAD or DKK figure is not converted: the Now
-   setting is used and a warning says so. trading_live `account_equity`
+7. **Now** is trading_risk's net liquidation in USD. A CAD figure is
+   converted with the rate trading_risk's `get_account_equity` returns
+   (its Polygon cache or latest snapshot, never a fresh guess); the page
+   shows the sum under the Now box and warns when the rate is more than
+   4 days old. With no rate, the Now setting is used and a warning says
+   so. trading_live `account_equity`
    more than 10% away from Now is warned.
 8. **Paper candidates can't be sized yet.** No paper app serves closed
    trades with size and dollars at risk; they are listed under "can't

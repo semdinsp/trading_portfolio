@@ -242,14 +242,44 @@ defmodule TradingPortfolio.CapitalTest do
     assert msg =~ "trading_live is down"
   end
 
-  test "Now is net liquidation in USD; a non-USD figure falls back to the setting with a warning" do
-    assert %{value: 12_000.0, source: :trading_risk} = Capital.now_capital(sources([]))
+  test "Now is net liquidation in USD; a non-USD figure with no rate falls back to the setting" do
+    assert %{value: 12_000.0, source: :trading_risk, note: nil} = Capital.now_capital(sources([]))
 
     cad = sources([]) |> Map.put(:trading_risk, {:ok, %{value: 16_000.0, currency: "CAD"}})
     now = Capital.now_capital(cad)
     assert now.source == :setting
-    assert Enum.any?(now.warnings, &(&1 =~ "no FX rate"))
+    assert Enum.any?(now.warnings, &(&1 =~ "no CAD to USD rate"))
+
+    nil_rate = put_in_risk(%{value: 16_000.0, currency: "CAD", usd_rate: nil})
+    assert Capital.now_capital(nil_rate).source == :setting
   end
+
+  test "a non-USD figure is converted with trading_risk's rate, and the sum is shown" do
+    at = ~U[2026-12-23 04:40:39Z]
+
+    srcs =
+      put_in_risk(%{
+        value: 12_058.59,
+        currency: "CAD",
+        usd_rate: 0.69702,
+        fx_as_of: DateTime.to_iso8601(at)
+      })
+
+    now = Capital.now_capital(srcs, at)
+    assert now.source == :trading_risk
+    assert_in_delta now.value, 12_058.59 * 0.69702, 1.0e-6
+
+    assert now.note ==
+             "net liquidation 12059 CAD × 0.69702 USD/CAD = 8405 USD (rate as of 2026-12-23)"
+
+    refute Enum.any?(now.warnings, &(&1 =~ "rate"))
+
+    stale = Capital.now_capital(srcs, DateTime.add(at, 6, :day))
+    assert stale.value == now.value
+    assert Enum.any?(stale.warnings, &(&1 =~ "CAD to USD rate is 6 days old"))
+  end
+
+  defp put_in_risk(nl), do: sources([]) |> Map.put(:trading_risk, {:ok, nl})
 
   test "account_equity more than 10% from Now is warned" do
     srcs =
