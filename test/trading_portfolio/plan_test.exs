@@ -307,4 +307,47 @@ defmodule TradingPortfolio.PlanTest do
       assert [%{today: %{closes: 0, r: 0}}] = later.live
     end
   end
+
+  describe "a running strategy with no paper record says why" do
+    alias TradingPortfolio.Fixtures
+
+    test "no source, a source not on paper, and a paper source each read differently" do
+      none = Fixtures.live_record("none", 0.4)
+
+      off_paper =
+        Map.merge(Fixtures.live_record("off", 0.4), %{
+          source_version_id: "disc-1",
+          source_app: :trading_pairs
+        })
+
+      on_paper =
+        Map.merge(Fixtures.live_record("on", 0.4), %{
+          source_version_id: "p1",
+          source_app: :trading_system
+        })
+
+      paper_rec = %{
+        app: :trading_system,
+        version_id: "p1",
+        name: "p1",
+        stage: :quarantine,
+        report: nil,
+        r_unit: :stop_distance
+      }
+
+      srcs =
+        Fixtures.sources([none, off_paper, on_paper], %{
+          trading_system: {:ok, %{records: [paper_rec]}}
+        })
+
+      by_id = Map.new(Plan.build(srcs, @regime).live, &{&1.record.version_id, &1})
+
+      assert by_id["none"].paper_missing == "no paper source recorded"
+      assert by_id["off"].paper_missing =~ "not on paper in trading_pairs (discovery or retired)"
+      assert by_id["on"].paper_missing == nil
+
+      down = Fixtures.sources([off_paper], %{trading_pairs: {:error, "connection refused"}})
+      assert [%{paper_missing: "source app down"}] = Plan.build(down, @regime).live
+    end
+  end
 end

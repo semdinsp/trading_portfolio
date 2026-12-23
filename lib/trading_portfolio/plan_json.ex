@@ -35,6 +35,7 @@ defmodule TradingPortfolio.PlanJSON do
               # Three views, never pooled: R units differ across apps, so
               # "combined" is the decision from both records, not a merged mean.
               paper: cell(r.paper_cell),
+              paper_missing: r.paper_missing,
               live: cell(r.live_cell),
               combined: %{
                 level: r.level,

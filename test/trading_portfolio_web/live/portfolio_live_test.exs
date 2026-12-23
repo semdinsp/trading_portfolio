@@ -111,7 +111,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     {:ok, view, _html} = live(conn, ~p"/")
 
     fact = fn app -> view |> element("#health-#{app}") |> render() end
-    assert fact.(:trading_system) =~ ~r/text-warning.*0 versions/s
+    assert fact.(:trading_system) =~ ~r/text-warning.*0 on paper/s
     refute fact.(:trading_live) =~ "text-warning"
     assert fact.(:trading_live) =~ "2 running"
     assert fact.(:trading_signal) =~ "normal|up"

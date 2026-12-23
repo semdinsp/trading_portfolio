@@ -147,10 +147,10 @@ on hover. When paper is positive and live is negative, the row carries a
 
 ### Source health tiles
 
-Each source tile names what it supplied to the snapshot (`358 versions`,
+Each source tile names what it supplied to the snapshot (`358 on paper`,
 `19 running`, `normal|up`, `$8,396 (CAD)`), not "ok": data in the tile
 shows the source is up without relying on red/green. A source that is up
-but supplied nothing (`0 versions`) is `warning`. A down source says
+but supplied nothing (`0 on paper`) is `warning`. A down source says
 `DOWN` in `error`, and its strip above the tiles names what is missing and
 why.
 

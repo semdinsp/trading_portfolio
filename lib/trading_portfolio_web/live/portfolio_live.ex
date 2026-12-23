@@ -325,7 +325,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   # data in the tile shows the source is up without relying on colour.
   defp health_fact(app, {:ok, %{records: recs}}, _now)
        when app in [:trading_system, :trading_options_sim, :trading_pairs],
-       do: "#{length(recs)} versions"
+       do: "#{length(recs)} on paper"
 
   defp health_fact(:trading_live, {:ok, %{records: recs}}, _now),
     do: "#{Enum.count(recs, & &1[:live?])} running"
@@ -548,7 +548,15 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                               {n}
                             </div>
                           </td>
-                          <td class="py-2 pr-3"><.cell_summary cell={r.paper_cell} /></td>
+                          <td class="py-2 pr-3">
+                            <.cell_summary cell={r.paper_cell} />
+                            <div
+                              :if={is_nil(r.paper_cell) and r.paper_missing}
+                              class="font-data text-[10px] text-base-content/50 max-w-56"
+                            >
+                              {r.paper_missing}
+                            </div>
+                          </td>
                           <td class="py-2 pr-3">
                             <.cell_summary cell={r.live_cell} danger={r.diverging?} />
                             <div class="font-data text-[10px] text-base-content/40">
