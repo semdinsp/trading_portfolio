@@ -8,6 +8,11 @@ defmodule TradingPortfolio.Sources.Fetcher do
   source that fails, returns an unexpected shape, or would only be partly
   read (a page cap hit) is reported as an error, never as empty or
   truncated data, and never replaced by older data.
+
+  Each source has an overall deadline (`:source_deadline_ms`, default
+  60 s): Req's per-request timeout alone would let a source with many
+  pages hold up the morning snapshot for minutes. A source past its
+  deadline is stopped and reported down.
   """
 
   require Logger
@@ -23,10 +28,13 @@ defmodule TradingPortfolio.Sources.Fetcher do
   @max_trade_pages 40
 
   def fetch_all do
+    # Each fetch enforces its own deadline, so this stream needs none.
     TradingPortfolio.Sources.apps()
     |> Task.async_stream(&{&1, fetch(&1)}, timeout: :infinity, max_concurrency: 6, ordered: true)
     |> Map.new(fn {:ok, pair} -> pair end)
   end
+
+  def deadline_ms, do: Application.get_env(:trading_portfolio, :source_deadline_ms, 60_000)
 
   @doc """
   trading_signal's live label only, without the last-session fallback:
@@ -40,11 +48,23 @@ defmodule TradingPortfolio.Sources.Fetcher do
     end)
   end
 
-  @doc "Fetch one source. Any error from any call fails the whole source."
-  def fetch(app) do
+  @doc """
+  Fetch one source. Any error from any call fails the whole source, and
+  so does running past `deadline_ms` (option, default `deadline_ms/0`).
+  """
+  def fetch(app, opts \\ []) do
     started = System.monotonic_time(:millisecond)
+    deadline = Keyword.get(opts, :deadline_ms, deadline_ms())
 
-    result = guarded(fn -> do_fetch(app) end)
+    task = Task.async(fn -> guarded(fn -> do_fetch(app) end) end)
+
+    # Killing the task also kills the page and trade tasks linked to it.
+    result =
+      case Task.yield(task, deadline) || Task.shutdown(task, :brutal_kill) do
+        {:ok, result} -> result
+        {:exit, reason} -> {:error, "fetch exited: #{inspect(reason, limit: 5)}"}
+        nil -> {:error, "timed out after #{deadline} ms; source marked down"}
+      end
 
     ms = System.monotonic_time(:millisecond) - started
     Logger.info("source #{app}: #{elem(result, 0)} in #{ms}ms")

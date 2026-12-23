@@ -105,6 +105,41 @@ defmodule TradingPortfolio.CapitalTest do
     end
   end
 
+  test "a strategy that would break a bucket's open-risk cap is skipped" do
+    # The options bucket allows 1% of $12k = $120 open risk. Two different
+    # bets, $90 at risk each, held at the same time: $180.
+    t0 = ~U[2026-12-21 15:00:00Z]
+
+    trade = %{
+      session_date: ~D[2026-12-21],
+      entered_at: t0,
+      exited_at: DateTime.add(t0, 3600),
+      unit_notional: 10.0,
+      unit_risk: 30.0,
+      gross_per_unit: 5.0
+    }
+
+    cands =
+      for {id, family} <- [{"a", "AAPL"}, {"b", "XOM"}] do
+        p =
+          profile(
+            version_id: id,
+            name: id,
+            family: family,
+            bucket: "options",
+            unit_risk: 30.0,
+            trades: [trade]
+          )
+
+        {p, %{units: 3, risk: 90.0}, Selection.economics(p, 3)}
+      end
+
+    result = Selection.choose(cands, 12_000, @limits)
+    assert [{%{version_id: "a"}, _, _}] = result.chosen
+    assert [%{profile: %{version_id: "b"}, reason: reason}] = result.skipped
+    assert reason =~ "options bucket open risk limit (180 > 120)"
+  end
+
   test "peak capital counts only trades that really overlapped" do
     t = fn from, to ->
       %{

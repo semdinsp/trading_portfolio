@@ -72,6 +72,40 @@ defmodule TradingPortfolio.ScheduleTest do
                Schedule.pre_open(now: ny(~D[2026-12-25], ~T[08:45:00]), fetch_all: fetch)
     end
 
+    test "a pre_open run after 09:30 stores no plan and sends the no-plan alert" do
+      Application.put_env(:trading_portfolio, :alerts_enabled, true)
+      on_exit(fn -> Application.put_env(:trading_portfolio, :alerts_enabled, false) end)
+      test_pid = self()
+
+      send_fn = fn _level, title, _body, _opts ->
+        send(test_pid, {:alert, title})
+        {:ok, :sent}
+      end
+
+      assert {:ok, _run} =
+               Schedule.pre_open(
+                 now: ny(@monday, ~T[09:40:00]),
+                 fetch_all: fn -> Fixtures.sources([]) end,
+                 send: send_fn
+               )
+
+      assert_received {:alert, title}
+      assert title =~ "no plan"
+      assert TradingPortfolio.TrackRecord.stored_plan(@monday) == nil
+    end
+
+    test "an alert that raises never fails the snapshot" do
+      Application.put_env(:trading_portfolio, :alerts_enabled, true)
+      on_exit(fn -> Application.put_env(:trading_portfolio, :alerts_enabled, false) end)
+
+      assert {:ok, _run} =
+               Schedule.pre_open(
+                 now: ny(@monday, ~T[08:45:00]),
+                 fetch_all: fn -> Fixtures.sources([]) end,
+                 send: fn _, _, _, _ -> raise "notifier down" end
+               )
+    end
+
     test "confirm records one outcome per session, against the morning snapshot" do
       {:ok, run} =
         Schedule.pre_open(

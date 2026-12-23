@@ -315,4 +315,28 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
 
     assert {:error, _} = Normalize.account_equity(%{"net_liquidation" => nil})
   end
+
+  describe "current_regime/1 (feeds the after-the-open check)" do
+    test "a label is read with its session and evaluation time" do
+      assert {:ok, %{label: "normal|up", session_date: ~D[2026-12-21], source: :current} = r} =
+               Normalize.current_regime(%{
+                 "label" => "normal|up",
+                 "session_date" => "2026-12-21",
+                 "evaluated_at" => "2026-12-21T14:35:00Z"
+               })
+
+      assert %DateTime{} = r.evaluated_at
+    end
+
+    test "not started, a blank label, a nil label or an unknown shape is never a label" do
+      for raw <- [
+            %{"not_started" => true},
+            %{"label" => ""},
+            %{"label" => nil},
+            %{"regime" => "normal|up"},
+            []
+          ],
+          do: assert({:error, _} = Normalize.current_regime(raw), inspect(raw))
+    end
+  end
 end

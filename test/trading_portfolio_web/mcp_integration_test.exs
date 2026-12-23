@@ -73,6 +73,23 @@ defmodule TradingPortfolioWeb.MCPIntegrationTest do
     assert call(raw, session, "get_source_health") =~ "no snapshot yet"
   end
 
+  test "a wrong or revoked token is rejected with 401" do
+    {:ok, raw, tok} = ApiTokens.create(%{label: "mcp-test", scopes: ["mcp:read"]})
+    list = %{"jsonrpc" => "2.0", "id" => 1, "method" => "tools/list"}
+
+    assert mcp("not-a-token", list).status == 401
+    {:ok, _} = ApiTokens.revoke(tok)
+    assert mcp(raw, list).status == 401
+  end
+
+  test "a token without mcp:read cannot call a tool" do
+    {:ok, raw, _} = ApiTokens.create(%{label: "api-only", scopes: ["api:read"]})
+    session = open_session(raw)
+    body = call(raw, session, "get_rules")
+    refute body =~ "2026-12-21"
+    assert body =~ "insufficient_scope"
+  end
+
   test "a tool that does not exist cannot be called" do
     raw = token()
     session = open_session(raw)
