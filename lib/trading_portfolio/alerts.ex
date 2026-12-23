@@ -131,10 +131,7 @@ defmodule TradingPortfolio.Alerts do
   end
 
   defp money(nil), do: "$?"
-  defp money(x), do: "$" <> (x |> round() |> Integer.to_string() |> group())
-
-  defp group(s),
-    do: s |> String.reverse() |> String.replace(~r/(\d{3})(?=\d)/, "\\1,") |> String.reverse()
+  defp money(x), do: TradingPortfolio.Format.usd(x)
 
   defp notify(title, body, opts) do
     if enabled?() do

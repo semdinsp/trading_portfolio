@@ -35,7 +35,7 @@ defmodule TradingPortfolio.MCP.Tools.GetCapitalPlan do
                {:error, "no regime label in the snapshot; pass regime"} do
         sources = Snapshots.sources(run)
         live_fills = if params[:live_fills] == "real", do: :real, else: :all
-        levels = if params[:levels] == "exploratory", do: :exploratory, else: :strong
+        levels = Capital.parse_levels(params[:levels])
         plan = Plan.build(sources, regime, now: run.taken_at, live_fills: live_fills)
         view(sources, plan, run, levels, params[:capital])
       end

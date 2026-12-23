@@ -307,25 +307,10 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
 
   # --- formatting ------------------------------------------------------
 
-  @doc "Whole US dollars with thousands separators: $12,000."
-  def usd(nil), do: "—"
-  def usd(x) when is_number(x), do: sign(x) <> "$" <> commas(abs(round(x)))
-
-  @doc "US dollars to the cent: $8.12."
-  def usd2(nil), do: "—"
-
-  def usd2(x) when is_number(x) do
-    cents = round(abs(x) * 100)
-    sign(x) <> "$" <> commas(div(cents, 100)) <> "." <> pad2(rem(cents, 100))
-  end
-
-  @doc "An R value to 3 places."
-  def r(nil), do: "—"
-  def r(x) when is_number(x), do: :erlang.float_to_binary(x * 1.0, decimals: 3)
-
-  @doc "A fraction as a percent: 0.003 -> 0.3%."
-  def pct(nil), do: "—"
-  def pct(x) when is_number(x), do: trim(:erlang.float_to_binary(x * 100.0, decimals: 3)) <> "%"
+  defdelegate usd(x), to: TradingPortfolio.Format
+  defdelegate usd2(x), to: TradingPortfolio.Format
+  defdelegate r(x), to: TradingPortfolio.Format
+  defdelegate pct(x), to: TradingPortfolio.Format
 
   @doc "An R unit in words. R is never compared across apps."
   def unit(:stop_distance), do: "stop distance"
@@ -334,23 +319,5 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
   def unit(nil), do: "unit unknown"
   def unit(u), do: u |> to_string() |> String.replace("_", " ")
 
-  def ny_time(nil), do: "—"
-
-  def ny_time(%DateTime{} = dt),
-    do: dt |> DateTime.shift_zone!("America/New_York") |> Calendar.strftime("%Y-%m-%d %H:%M ET")
-
-  defp sign(x) when x < 0, do: "-"
-  defp sign(_), do: ""
-
-  defp commas(n) do
-    n
-    |> Integer.to_string()
-    |> String.reverse()
-    |> String.replace(~r/(\d{3})(?=\d)/, "\\1,")
-    |> String.reverse()
-  end
-
-  defp pad2(n), do: n |> Integer.to_string() |> String.pad_leading(2, "0")
-
-  defp trim(s), do: s |> String.trim_trailing("0") |> String.trim_trailing(".")
+  defdelegate ny_time(dt), to: TradingPortfolio.Format
 end

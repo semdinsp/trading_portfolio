@@ -371,15 +371,7 @@ defmodule TradingPortfolio.Sources.Normalize do
 
   # --- helpers --------------------------------------------------------
 
-  @doc "The US-equities session date (America/New_York) of an instant."
-  def session_date(nil), do: nil
-
-  def session_date(%DateTime{} = dt) do
-    case DateTime.shift_zone(dt, "America/New_York") do
-      {:ok, ny} -> DateTime.to_date(ny)
-      _ -> DateTime.to_date(dt)
-    end
-  end
+  defdelegate session_date(dt), to: TradingPortfolio.Market
 
   @doc false
   def num(nil), do: nil

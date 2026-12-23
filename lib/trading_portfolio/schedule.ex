@@ -30,8 +30,8 @@ defmodule TradingPortfolio.Schedule do
   alias TradingPortfolio.Sources.Fetcher
   alias TradingCore.MarketHours
 
-  @tz "America/New_York"
-  @open ~T[09:30:00]
+  @tz TradingPortfolio.Market.tz()
+  @open TradingPortfolio.Market.open()
   @confirm_deadline ~T[09:45:00]
   @topic "portfolio:updates"
 
@@ -41,11 +41,8 @@ defmodule TradingPortfolio.Schedule do
   def broadcast(what),
     do: Phoenix.PubSub.broadcast(TradingPortfolio.PubSub, @topic, {:portfolio_updated, what})
 
-  @doc "`now` in New York."
-  def ny(%DateTime{} = now), do: DateTime.shift_zone!(now, @tz)
-
-  @doc "The US-equities session date of `now`."
-  def session_date(%DateTime{} = now), do: now |> ny() |> DateTime.to_date()
+  defdelegate ny(now), to: TradingPortfolio.Market
+  defdelegate session_date(now), to: TradingPortfolio.Market
 
   @doc "Weekday and not an NYSE holiday."
   def trading_day?(%Date{} = d),

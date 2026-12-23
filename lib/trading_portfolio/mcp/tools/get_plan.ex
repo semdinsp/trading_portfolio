@@ -9,7 +9,6 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
 
   alias TradingPortfolio.MCP.Tool
 
-  @stale_snapshot_hours 24
   alias TradingPortfolio.{Plan, PlanJSON, Snapshots}
 
   schema do
@@ -49,7 +48,7 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
                 |> PlanJSON.render()
                 |> Map.merge(%{snapshot_run_id: run.id, snapshot_taken_at: run.taken_at})
                 |> Map.update!(:warnings, fn w ->
-                  if age_h >= @stale_snapshot_hours,
+                  if age_h >= Snapshots.stale_hours(),
                     do: w ++ ["snapshot is #{age_h} hours old; take a new one before acting"],
                     else: w
                 end)

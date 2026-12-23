@@ -24,8 +24,8 @@ defmodule TradingPortfolioWeb.PortfolioLive do
     trading_signal: "today's regime label: pick a label under Alternatives",
     trading_risk: "net liquidation: Now uses the setting"
   }
-  @snapshot_stale_hours 24
   @morning_run_by ~T[08:50:00]
+  @paper_apps Plan.paper_apps()
   @reload_every_ms 60_000
 
   @impl true
@@ -295,7 +295,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         "no snapshot yet today: the 08:45 run has not happened (is the server running?). " <>
           "Everything below is from #{ny_time(run.taken_at)}"
 
-      hours >= @snapshot_stale_hours ->
+      hours >= Snapshots.stale_hours() ->
         "the latest snapshot is #{hours} hours old (#{ny_time(run.taken_at)}): " <>
           "everything below is from then"
 
@@ -376,7 +376,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   # What an "ok" source supplied to the snapshot, in a few words. Real
   # data in the tile shows the source is up without relying on colour.
   defp health_fact(app, {:ok, %{records: recs}}, _now)
-       when app in [:trading_system, :trading_options_sim, :trading_pairs],
+       when app in @paper_apps,
        do: "#{length(recs)} on paper"
 
   defp health_fact(:trading_live, {:ok, %{records: recs}}, _now),
@@ -1272,7 +1272,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       <div class="flex flex-wrap items-center gap-3">
         <h3 class="text-xs uppercase tracking-wider text-base-content/70">Plan variants</h3>
         <span class="font-data text-[11px] text-base-content/50">
-          {@b.sessions} of {TradingPortfolio.TrackRecord.sessions_needed()} sessions · same dollars at risk per trade · a leader means nothing before 20
+          {@b.sessions} of {TradingPortfolio.TrackRecord.sessions_needed()} sessions · same dollars at risk per trade · a leader means nothing before {TradingPortfolio.TrackRecord.sessions_needed()}
           <span :if={@b.skipped > 0}>
             · {@b.skipped} older session(s) left out: their plan predates regime fit
           </span>
@@ -1349,7 +1349,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         pnl: rows |> Enum.map(& &1.today.pnl_net) |> Enum.sum(),
         as_of:
           assigns.plan.built_at
-          |> DateTime.shift_zone!("America/New_York")
+          |> TradingPortfolio.Market.ny()
           |> Calendar.strftime("%H:%M ET")
       )
 
@@ -1433,7 +1433,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         {@cell.closes} closes / {@cell.sessions} sessions ·
         <span title="average net R per session in this regime">mean</span>
         <.signed value={@cell.regime_mean} force={if @danger, do: "error"} /> ·
-        <span title="this regime's mean blended with the strategy's mean across all regimes, weighted by sessions: 10 sessions here count as much as the overall mean">
+        <span title={"this regime's mean blended with the strategy's mean across all regimes, weighted by sessions: #{TradingPortfolio.Rules.get(:shrink_prior_sessions)} sessions here count as much as the overall mean"}>
           blended
         </span>
         <.signed value={@cell.shrunk_mean} force={if @danger, do: "error"} /> · lcb

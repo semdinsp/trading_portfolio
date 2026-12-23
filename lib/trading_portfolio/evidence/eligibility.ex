@@ -387,10 +387,9 @@ defmodule TradingPortfolio.Evidence.Eligibility do
   `Trading.regime_edge_z/1`.
   """
   @spec z_adjusted(non_neg_integer()) :: float()
-  def z_adjusted(k) when k <= 1, do: TradingCore.Stats.z(:p95)
-
   def z_adjusted(k) do
-    p = Rules.get(:lcb_alpha) / k
+    # k of 0 is treated as 1: one regime tested, no correction.
+    p = Rules.get(:lcb_alpha) / max(k, 1)
     tail = fn z -> 0.5 * :math.erfc(z / :math.sqrt(2)) end
 
     {lo, hi} =
@@ -414,6 +413,5 @@ defmodule TradingPortfolio.Evidence.Eligibility do
     :math.sqrt(Enum.sum(Enum.map(xs, &((&1 - m) ** 2))) / (length(xs) - 1))
   end
 
-  defp fmt(nil), do: "—"
-  defp fmt(x), do: :erlang.float_to_binary(x * 1.0, decimals: 3)
+  defp fmt(x), do: TradingPortfolio.Format.r(x)
 end

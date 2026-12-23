@@ -23,6 +23,8 @@ defmodule TradingPortfolio.Capital do
   alias TradingPortfolio.Capital.{Profile, Selection, Sizing}
 
   @label "simulated from past results"
+  # Warn when trading_live's account_equity setting is this far from Now.
+  @equity_gap_warn 0.10
 
   # Configured capital settings (now fallback, target, presets).
   defp settings, do: Application.get_env(:trading_portfolio, :capital, [])
@@ -179,11 +181,11 @@ defmodule TradingPortfolio.Capital do
       end
 
     warnings =
-      if equity && abs(equity - value) / value > 0.10,
+      if equity && abs(equity - value) / value > @equity_gap_warn,
         do:
           warnings ++
             [
-              "trading_live account_equity is #{round(equity)} USD, more than 10% from Now (#{round(value)})"
+              "trading_live account_equity is #{round(equity)} USD, more than #{round(@equity_gap_warn * 100)}% from Now (#{round(value)})"
             ],
         else: warnings
 
@@ -258,8 +260,20 @@ defmodule TradingPortfolio.Capital do
     end
   end
 
+  @doc """
+  What a levels choice admits: `{live levels kept, paper actions}`.
+  `:strong` (the default) is Strong only; `:exploratory` adds Leaning
+  live rows and paper strategies on watch.
+  """
+  def admits(:exploratory), do: {[:strong, :leaning], [:candidate, :watch]}
+  def admits(_strong), do: {[:strong], [:candidate]}
+
+  @doc "A levels choice from outside input; anything but \"exploratory\" is `:strong`."
+  def parse_levels("exploratory"), do: :exploratory
+  def parse_levels(_), do: :strong
+
   defp profiles(sources, plan, levels, limits) do
-    allowed = if levels == :exploratory, do: [:strong, :leaning], else: [:strong]
+    {allowed, paper_actions} = admits(levels)
     live_records = live_records_by_id(sources)
 
     live =
@@ -272,8 +286,6 @@ defmodule TradingPortfolio.Capital do
         # live record's own R, the unit its trades are measured in.
         rec |> Profile.from_live(closes, row.live_cell, exposures) |> Map.put(:level, row.level)
       end
-
-    paper_actions = if levels == :exploratory, do: [:candidate, :watch], else: [:candidate]
 
     paper =
       for row <- plan.candidates, row.action in paper_actions do
