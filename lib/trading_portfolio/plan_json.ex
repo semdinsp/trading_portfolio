@@ -95,7 +95,7 @@ defmodule TradingPortfolio.PlanJSON do
       closes: c.closes,
       sessions: c.sessions,
       regime_mean_r: round4(c.regime_mean),
-      shrunk_mean_r: round4(c.shrunk_mean),
+      blended_mean_r: round4(c.blended_mean),
       lcb95_adjusted: round4(c.lcb95_adjusted),
       overall_mean_r: round4(c.overall_mean),
       fragile: c.fragile?,

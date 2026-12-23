@@ -24,7 +24,7 @@ defmodule TradingPortfolio.CapitalJSON do
             capital_used: r2(e.peak_capital),
             open_risk: r2(s.risk),
             cost_round_trip: r2(e.cost_round_trip),
-            expected_r: r4(p.shrunk_r),
+            blended_mean_r: r4(p.blended_r),
             lower_r: r4(p.lcb_r),
             expected_usd_per_session: r2(e.expected),
             lower_usd_per_session: r2(e.lower)

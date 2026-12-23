@@ -3,7 +3,7 @@ defmodule TradingPortfolio.Capital.Profile do
   What the capital engine needs to size one eligible strategy, built from
   its real closed trades. Pure.
 
-  Everything is in the strategy's own app and units: `shrunk_r` and
+  Everything is in the strategy's own app and units: `blended_r` and
   `lcb_r` come from the same record's evidence cell, and `unit_risk`
   (dollars at risk per share or contract) is the R denominator of that
   same record, so `R x unit_risk` is dollars without comparing R across
@@ -37,7 +37,7 @@ defmodule TradingPortfolio.Capital.Profile do
     :unit_risk,
     :unit_notional,
     :max_traded_units,
-    :shrunk_r,
+    :blended_r,
     :lcb_r,
     :closes_per_session,
     :cost_hist_r,
@@ -61,7 +61,7 @@ defmodule TradingPortfolio.Capital.Profile do
       trades == [] ->
         %{base | unavailable: "no closed trades with quantity, entry price and dollars at risk"}
 
-      not is_number(cell.shrunk_mean) ->
+      not is_number(cell.blended_mean) ->
         %{base | unavailable: "no regime mean for #{cell.regime}"}
 
       true ->
@@ -79,7 +79,7 @@ defmodule TradingPortfolio.Capital.Profile do
             unit_risk: median(Enum.map(trades, & &1.unit_risk)),
             unit_notional: median(Enum.map(trades, & &1.unit_notional)),
             max_traded_units: trades |> Enum.map(& &1.units) |> Enum.max(),
-            shrunk_r: cell.shrunk_mean,
+            blended_r: cell.blended_mean,
             lcb_r: cell.lcb95_adjusted,
             closes_per_session: closes_per_session(cell),
             cost_hist_r: cost_hist_r(trades),

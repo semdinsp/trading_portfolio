@@ -27,7 +27,7 @@ defmodule TradingPortfolio.Evidence.Eligibility do
      meeting the floor. This is trading_system's definition, so a figure
      computed here from trading_live's trades is the same statistic the
      paper apps report.
-  4. Blended mean (called `shrunk_mean` in code and JSON):
+  4. Blended mean (called `blended_mean` in code and JSON):
      `(n * regime + k0 * overall) / (n + k0)`, n = sessions in
      the regime, k0 = `:shrink_prior_sessions`.
   5. Level, for a cell with at least `:min_closes` and `:min_sessions`:
@@ -63,7 +63,7 @@ defmodule TradingPortfolio.Evidence.Eligibility do
       :z_adjusted,
       :overall_mean,
       :overall_sessions,
-      :shrunk_mean,
+      :blended_mean,
       :mean_without_best,
       :level,
       fragile?: false,
@@ -241,8 +241,8 @@ defmodule TradingPortfolio.Evidence.Eligibility do
   @spec classify(Cell.t()) :: Cell.t()
   def classify(%Cell{} = cell) do
     k0 = Rules.get(:shrink_prior_sessions)
-    shrunk = shrink(cell.regime_mean, cell.sessions, cell.overall_mean, k0)
-    cell = %{cell | shrunk_mean: shrunk}
+    blended = shrink(cell.regime_mean, cell.sessions, cell.overall_mean, k0)
+    cell = %{cell | blended_mean: blended}
 
     {level, reasons} =
       cond do
@@ -253,17 +253,17 @@ defmodule TradingPortfolio.Evidence.Eligibility do
                "#{Rules.get(:min_closes)} and #{Rules.get(:min_sessions)}"
            ]}
 
-        not is_number(cell.regime_mean) or is_nil(shrunk) ->
+        not is_number(cell.regime_mean) or is_nil(blended) ->
           {:thin, ["no regime mean available"]}
 
-        is_number(cell.lcb95_adjusted) and cell.lcb95_adjusted > 0 and shrunk > 0 ->
+        is_number(cell.lcb95_adjusted) and cell.lcb95_adjusted > 0 and blended > 0 ->
           {:strong, []}
 
-        shrunk > 0 ->
+        blended > 0 ->
           {:leaning, ["blended mean > 0, lcb95_adjusted #{fmt(cell.lcb95_adjusted)} not > 0"]}
 
         true ->
-          {:negative, ["blended mean #{fmt(shrunk)} <= 0"]}
+          {:negative, ["blended mean #{fmt(blended)} <= 0"]}
       end
 
     fragile? =
@@ -297,9 +297,9 @@ defmodule TradingPortfolio.Evidence.Eligibility do
     min = Rules.get(:sign_conflict_min_closes)
 
     conflict? =
-      paper.closes >= min and live.closes >= min and is_number(paper.shrunk_mean) and
-        is_number(live.shrunk_mean) and
-        positive?(paper.shrunk_mean) != positive?(live.shrunk_mean)
+      paper.closes >= min and live.closes >= min and is_number(paper.blended_mean) and
+        is_number(live.blended_mean) and
+        positive?(paper.blended_mean) != positive?(live.blended_mean)
 
     if conflict? do
       why =

@@ -20,7 +20,9 @@ config :trading_portfolio, TradingPortfolioWeb.Endpoint,
   # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
   http: [ip: {127, 0, 0, 1}, port: String.to_integer(System.get_env("PORT") || "4011")],
-  check_origin: false,
+  # Only pages served from this machine may open the LiveView socket: a
+  # page on another site (DNS rebinding) can't read the plan.
+  check_origin: ["//localhost", "//127.0.0.1"],
   code_reloader: true,
   debug_errors: true,
   secret_key_base: "Cqqf9JYeIUhD3a5qBKURqC3DHERbr5gHQE3jwYWbEBhC4V8+QU+dzrzjcbqW6ELQ",

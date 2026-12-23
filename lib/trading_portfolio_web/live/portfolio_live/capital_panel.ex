@@ -155,7 +155,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.CapitalPanel do
                       <%!-- E(R) stays in its own app's unit and its own row: R is never
                            put in a column that mixes apps (DESIGN.md). --%>
                       <div class="font-data text-[11px] text-base-content/60 mt-1">
-                        E(R) <.signed value={row.profile.shrunk_r} /> {unit(row.profile.r_unit)}
+                        E(R) <.signed value={row.profile.blended_r} /> {unit(row.profile.r_unit)}
                       </div>
                     </td>
                     <td class="py-2 pr-3"><.capital_cell cell={row.now} /></td>

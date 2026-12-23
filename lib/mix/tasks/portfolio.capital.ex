@@ -104,7 +104,7 @@ defmodule Mix.Tasks.Portfolio.Capital do
         info(
           "  #{pad(s.level, 8)} #{s.app} #{s.mode || ""} #{s.version_id}  #{s.name}\n" <>
             "      size #{s.size}#{if s.fills_untested, do: " (fills untested)", else: ""}  " <>
-            "capital $#{s.capital_used}  risk $#{s.open_risk}  E(R) #{s.expected_r} (#{s.r_unit})  " <>
+            "capital $#{s.capital_used}  risk $#{s.open_risk}  E(R) #{s.blended_mean_r} (#{s.r_unit})  " <>
             "$/session #{s.expected_usd_per_session} [lower #{s.lower_usd_per_session}]"
         )
       end

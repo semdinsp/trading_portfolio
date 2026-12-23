@@ -107,7 +107,7 @@ defmodule Mix.Tasks.Portfolio.Snapshot do
 
   defp cell(c) do
     "#{c.app} #{c.regime}: #{c.closes} closes / #{c.sessions} sessions, mean #{c.regime_mean_r} " <>
-      "blended #{c.shrunk_mean_r} lcb95_adj #{c.lcb95_adjusted} (#{c.r_unit}) #{Enum.join(c.reasons, "; ")}"
+      "blended #{c.blended_mean_r} lcb95_adj #{c.lcb95_adjusted} (#{c.r_unit}) #{Enum.join(c.reasons, "; ")}"
   end
 
   defp pad(x, n), do: x |> to_string() |> String.pad_trailing(n)

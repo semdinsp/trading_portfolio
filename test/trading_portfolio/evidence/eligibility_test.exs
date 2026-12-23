@@ -59,7 +59,7 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
       cs = closes(12, 2, fn d, _ -> if rem(d, 2) == 0, do: 2.0, else: -1.6 end)
       cell = Eligibility.from_closes(cs)[@regime]
 
-      assert cell.shrunk_mean > 0
+      assert cell.blended_mean > 0
       assert cell.lcb95_adjusted <= 0
       assert cell.level == :leaning
     end
@@ -101,7 +101,7 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
       cell = Eligibility.from_closes(good ++ bad)[@regime]
       # overall = (10*0.2 + 30*-0.5)/40 = -0.325; shrunk = (10*0.2 + 10*-0.325)/20
       assert_in_delta cell.overall_mean, -0.325, 1.0e-9
-      assert_in_delta cell.shrunk_mean, -0.0625, 1.0e-9
+      assert_in_delta cell.blended_mean, -0.0625, 1.0e-9
       assert cell.level == :negative
     end
   end
@@ -187,7 +187,7 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
         regime: @regime,
         closes: closes,
         sessions: 12,
-        shrunk_mean: shrunk,
+        blended_mean: shrunk,
         level: :strong,
         reasons: []
       }

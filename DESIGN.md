@@ -111,7 +111,9 @@ sizes and risk budgets are not returns and stay uncoloured.
 - **blended**: that mean pulled toward the strategy's mean across all
   regimes, `(n × regime + 10 × overall) / (n + 10)` with n = sessions in
   the regime. It is the figure levels and dollars use. The page label
-  is "blended"; the code and the JSON keep the name `shrunk_mean`.
+  is "blended", and so is the code (`blended_mean`) and the MCP JSON
+  (`blended_mean_r` in both `get_plan` and `get_capital_plan`; until
+  2026-12-23 these were `shrunk_mean_r` and `expected_r`).
 - **E(R)**: the blended mean, shown in the capital view as the expected
   R per trade.
 

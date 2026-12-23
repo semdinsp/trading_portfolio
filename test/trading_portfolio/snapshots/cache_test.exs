@@ -14,4 +14,17 @@ defmodule TradingPortfolio.Snapshots.CacheTest do
     assert Cache.sources(run) == first
     assert Snapshots.sources(run) == %{}
   end
+
+  test "only the compressed term is stored; no JSON copy" do
+    {:ok, run} = Snapshots.record(Fixtures.sources([]), "manual")
+
+    rows = Repo.all(SourceSnapshot)
+    assert rows != []
+    assert Enum.all?(rows, &is_nil(&1.payload))
+
+    for %{status: "ok", term: term} <- rows,
+        do: assert(term == :erlang.term_to_binary(:erlang.binary_to_term(term), [:compressed]))
+
+    assert Snapshots.sources(run) == Fixtures.sources([]) |> Map.new()
+  end
 end
