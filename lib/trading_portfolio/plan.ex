@@ -160,10 +160,22 @@ defmodule TradingPortfolio.Plan do
       diverging?: is_binary(diverging),
       meant_for: meant_for,
       fit: fit,
+      paper_missing: paper_missing(rec, source, unresolved),
       today: today_trades(rec[:closes] || [], today, live_fills),
       notes: notes
     }
   end
+
+  # Why a running strategy has no paper record to show, or nil when it
+  # has one. Only quarantine and test_portfolio versions are fetched, so a
+  # source at discovery or retired can't be told apart here.
+  defp paper_missing(_rec, %{}, _unresolved), do: nil
+  defp paper_missing(%{source_version_id: nil}, nil, _), do: "no paper source recorded"
+  defp paper_missing(_rec, nil, unresolved) when is_binary(unresolved), do: "source app down"
+
+  defp paper_missing(rec, nil, nil),
+    do:
+      "source version not on paper in #{rec[:source_app] || "its app"} (discovery or retired): not screened"
 
   # The labels where this strategy's decision level (paper and live,
   # combined as for today's) is Strong or Leaning: what its evidence says
