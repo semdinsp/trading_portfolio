@@ -9,7 +9,7 @@ defmodule TradingPortfolio.Snapshots do
 
   import Ecto.Query
 
-  alias TradingPortfolio.Repo
+  alias TradingPortfolio.{Market, Repo}
   alias TradingPortfolio.Rules
   alias TradingPortfolio.Snapshots.{Run, SourceSnapshot}
 
@@ -106,7 +106,7 @@ defmodule TradingPortfolio.Snapshots do
 
   @doc "The latest run of `kind` taken during New York `session_date`, or nil."
   def latest_for_session(%Date{} = session_date, kind) do
-    {from, to} = ny_day(session_date)
+    {from, to} = Market.day_bounds(session_date)
 
     Run
     |> where([r], r.kind == ^kind and r.taken_at >= ^from and r.taken_at < ^to)
@@ -120,18 +120,8 @@ defmodule TradingPortfolio.Snapshots do
   for "changes since yesterday". Any kind.
   """
   def previous_session_run(%Run{taken_at: taken_at}) do
-    {from, _} = taken_at |> ny_date() |> ny_day()
+    {from, _} = taken_at |> Market.session_date() |> Market.day_bounds()
     Run |> where([r], r.taken_at < ^from) |> order_by(desc: :taken_at) |> limit(1) |> Repo.one()
-  end
-
-  defp ny_date(dt), do: dt |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
-
-  defp ny_day(date) do
-    start = fn d ->
-      d |> DateTime.new!(~T[00:00:00], "America/New_York") |> DateTime.shift_zone!("Etc/UTC")
-    end
-
-    {start.(date), start.(Date.add(date, 1))}
   end
 
   @doc "A time as the database stores it: UTC, microsecond precision, whatever the caller's zone."
@@ -139,6 +129,9 @@ defmodule TradingPortfolio.Snapshots do
     %{microsecond: {us, _}} = utc = DateTime.shift_zone!(dt, "Etc/UTC")
     %{utc | microsecond: {us, 6}}
   end
+
+  @doc "Hours after which the latest snapshot is called stale (page and MCP)."
+  def stale_hours, do: 24
 
   @doc "The latest run, or nil."
   def latest, do: Run |> order_by(desc: :taken_at) |> limit(1) |> Repo.one()

@@ -76,9 +76,10 @@ defmodule TradingPortfolio.TrackRecord do
   def plan_attrs(%{regime_label: nil}, _sources, _now), do: {:skip, :no_regime_label}
 
   def plan_attrs(run, sources, %DateTime{} = now) do
-    if Time.compare(DateTime.to_time(Schedule.ny(run.taken_at)), ~T[09:30:00]) == :lt,
-      do: build_attrs(run, sources, now),
-      else: {:skip, :after_open}
+    if Time.compare(DateTime.to_time(Schedule.ny(run.taken_at)), TradingPortfolio.Market.open()) ==
+         :lt,
+       do: build_attrs(run, sources, now),
+       else: {:skip, :after_open}
   end
 
   defp build_attrs(run, sources, now) do
@@ -138,8 +139,10 @@ defmodule TradingPortfolio.TrackRecord do
   # The strategies the capital engine considers at the default (strong)
   # level: live rows suggested keep at Strong, and Strong paper candidates.
   defp eligible(plan) do
+    {live_levels, _} = Capital.admits(:strong)
+
     live =
-      for r <- plan.live || [], r.action == :keep, r.level == :strong do
+      for r <- plan.live || [], r.action == :keep, r.level in live_levels do
         %{
           app: :trading_live,
           version_id: r.record.version_id,
@@ -149,7 +152,7 @@ defmodule TradingPortfolio.TrackRecord do
       end
 
     paper =
-      for r <- plan.candidates, r.level == :strong do
+      for r <- plan.candidates, r.level in live_levels do
         %{app: r.record.app, version_id: r.record.version_id, name: r.record.name, level: r.level}
       end
 
@@ -371,8 +374,7 @@ defmodule TradingPortfolio.TrackRecord do
     }
   end
 
-  defp usd(x) when x < 0, do: "-$" <> :erlang.float_to_binary(-x, decimals: 2)
-  defp usd(x), do: "+$" <> :erlang.float_to_binary(x * 1.0, decimals: 2)
+  defp usd(x), do: TradingPortfolio.Format.signed_usd2(x)
 
   @doc "Every stored result, newest first."
   def results, do: SessionResult |> order_by(desc: :session_date) |> Repo.all()

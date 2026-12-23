@@ -44,6 +44,8 @@ defmodule TradingPortfolio.Plan do
   alias TradingPortfolio.Rules
 
   @paper_apps [:trading_system, :trading_options_sim, :trading_pairs]
+  @doc "The apps whose paper versions are screened."
+  def paper_apps, do: @paper_apps
   # A regime label older than this (calendar days, NY) relative to the
   # snapshot is flagged: covers a weekend plus a holiday.
   @stale_regime_days 4
@@ -190,12 +192,10 @@ defmodule TradingPortfolio.Plan do
     decision_level(p, l)
   end
 
-  @doc """
-  How today's label sits with a strategy's evidence: `:fits` (Strong or
-  Leaning today), `:off_regime` (Strong or Leaning only in other labels),
-  `:unproven` (in none).
-  """
-  def fit(regime, meant_for) do
+  # How today's label sits with a strategy's evidence: :fits (Strong or
+  # Leaning today), :off_regime (Strong or Leaning only in other labels),
+  # :unproven (in none).
+  defp fit(regime, meant_for) do
     cond do
       regime in meant_for -> :fits
       meant_for != [] -> :off_regime
@@ -218,8 +218,7 @@ defmodule TradingPortfolio.Plan do
     }
   end
 
-  defp ny_date(%DateTime{} = at),
-    do: at |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
+  defp ny_date(%DateTime{} = at), do: TradingPortfolio.Market.session_date(at)
 
   # Paper positive, live negative in this regime (raw means, any sample
   # size from :divergence_min_live_closes): a note, or nil.
@@ -249,7 +248,7 @@ defmodule TradingPortfolio.Plan do
 
   defp warnings(sources, down, built_at) do
     regime_date = regime_session_date(sources)
-    as_of = built_at |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
+    as_of = TradingPortfolio.Market.session_date(built_at)
 
     [
       MapSet.member?(down, :trading_live) &&
@@ -301,9 +300,6 @@ defmodule TradingPortfolio.Plan do
     end
   end
 
-  @doc "The trading_live fill samples a plan can rest on."
-  def live_fill_options, do: [:all, :real]
-
   defp live_records(sources, live_fills) when live_fills in [:all, :real] do
     case Map.get(sources, :trading_live) do
       {:ok, %{records: recs}} ->
@@ -336,11 +332,10 @@ defmodule TradingPortfolio.Plan do
 
   defp conflict?(%Cell{sign_conflict?: conflict?}), do: conflict?
 
-  @doc false
-  def level_rank(:strong), do: 3
-  def level_rank(:leaning), do: 2
-  def level_rank(:negative), do: 0
-  def level_rank(:thin), do: 1
+  defp level_rank(:strong), do: 3
+  defp level_rank(:leaning), do: 2
+  defp level_rank(:negative), do: 0
+  defp level_rank(:thin), do: 1
 
   defp sort_rows(rows),
     do: Enum.sort_by(rows, &{-level_rank(&1.level), -((&1.cell.lcb95_adjusted || -1.0e9) * 1.0)})

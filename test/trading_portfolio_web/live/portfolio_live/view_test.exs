@@ -1,0 +1,97 @@
+defmodule TradingPortfolioWeb.PortfolioLive.ViewTest do
+  use ExUnit.Case, async: true
+
+  alias TradingPortfolioWeb.PortfolioLive.{LimitsForm, View}
+
+  defp ny(date, time), do: DateTime.new!(date, time, "America/New_York")
+  # 2026-12-21 is a Monday.
+  defp run(taken_at), do: %{taken_at: taken_at}
+
+  describe "stale/3" do
+    test "a trading day after 08:50 with no snapshot from today says the run hasn't happened" do
+      note =
+        View.stale(
+          run(ny(~D[2026-12-18], ~T[16:15:00])),
+          ny(~D[2026-12-21], ~T[09:00:00]),
+          ~D[2026-12-21]
+        )
+
+      assert note =~ "the 08:45 run has not happened"
+    end
+
+    test "before 08:50 yesterday's snapshot is not called missing" do
+      assert View.stale(
+               run(ny(~D[2026-12-21], ~T[08:45:00])),
+               ny(~D[2026-12-21], ~T[08:49:00]),
+               ~D[2026-12-21]
+             ) ==
+               nil
+    end
+
+    test "a snapshot older than a day on a non-trading day is called old" do
+      note =
+        View.stale(
+          run(ny(~D[2026-12-24], ~T[16:15:00])),
+          ny(~D[2026-12-25], ~T[18:00:00]),
+          ~D[2026-12-25]
+        )
+
+      assert note =~ "hours old"
+    end
+  end
+
+  test "each source's tile states what it supplied" do
+    assert View.health_fact(:trading_pairs, {:ok, %{records: []}}, nil) == "0 on paper"
+    assert View.supplied_nothing?({:ok, %{records: []}})
+    refute View.supplied_nothing?({:ok, %{records: [%{}]}})
+
+    risk = {:ok, %{value: 12_046.0, currency: "CAD"}}
+
+    assert View.health_fact(:trading_risk, risk, %{source: :trading_risk, value: 8396.2}) ==
+             "$8,396 (CAD)"
+
+    # Now came from the setting, not trading_risk: show the raw figure.
+    assert View.health_fact(:trading_risk, risk, %{source: :setting, value: 12_000}) ==
+             "12046 CAD"
+
+    assert View.health_fact(:trading_signal, {:error, "down"}, nil) == "ok"
+  end
+
+  test "limit names in words" do
+    assert View.limit_text({:bucket_open_risk, "options"}) == "options bucket open risk"
+    assert View.limit_text(:risk_per_trade) == "risk per trade"
+  end
+
+  describe "LimitsForm" do
+    test "money and percent inputs: separators allowed, anything else blank" do
+      assert LimitsForm.positive("$25,000") == 25_000.0
+      assert LimitsForm.positive("-5") == nil
+      assert LimitsForm.positive("abc") == nil
+      assert LimitsForm.positive(nil) == nil
+    end
+
+    test "percent strings become fractions; blank keeps trading_live's value" do
+      form = %{
+        "risk_per_trade" => "0.5",
+        "max_open_risk" => "",
+        "buckets" => %{"options" => %{"max_open_risk" => "2"}}
+      }
+
+      limits = LimitsForm.parse_limits(form)
+      assert limits.risk_per_trade == 0.005
+      assert limits.max_open_risk == nil
+      assert limits.buckets["options"].max_open_risk == 0.02
+    end
+
+    test "an odd payload is cleaned to the shape the form renders" do
+      cleaned =
+        LimitsForm.clean_limit_form(%{
+          "risk_per_trade" => %{"x" => 1},
+          "buckets" => "nope",
+          "evil" => "1"
+        })
+
+      assert cleaned == %{"buckets" => %{}}
+    end
+  end
+end
