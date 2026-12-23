@@ -145,6 +145,15 @@ on hover. When paper is positive and live is negative, the row carries a
 `warning` bordered **DIVERGING** badge and the live figure is shown in
 `error`, whatever the sample size; such a row never shows "keep".
 
+### Source health tiles
+
+Each source tile names what it supplied to the snapshot (`358 versions`,
+`19 running`, `normal|up`, `$8,396 (CAD)`), not "ok": data in the tile
+shows the source is up without relying on red/green. A source that is up
+but supplied nothing (`0 versions`) is `warning`. A down source says
+`DOWN` in `error`, and its strip above the tiles names what is missing and
+why.
+
 ### Regime fit and Today
 
 trading_live runs every active strategy in every regime: its gate has

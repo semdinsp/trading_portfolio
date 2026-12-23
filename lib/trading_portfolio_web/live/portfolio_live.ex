@@ -321,6 +321,35 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   defp missing(app), do: Map.get(@missing, app, "its data")
 
+  # What an "ok" source supplied to the snapshot, in a few words. Real
+  # data in the tile shows the source is up without relying on colour.
+  defp health_fact(app, {:ok, %{records: recs}}, _now)
+       when app in [:trading_system, :trading_options_sim, :trading_pairs],
+       do: "#{length(recs)} versions"
+
+  defp health_fact(:trading_live, {:ok, %{records: recs}}, _now),
+    do: "#{Enum.count(recs, & &1[:live?])} running"
+
+  defp health_fact(:trading_signal, {:ok, %{label: label} = r}, _now) when is_binary(label),
+    do: if(r[:source] == :last_session, do: "#{label} (last session)", else: label)
+
+  defp health_fact(
+         :trading_risk,
+         {:ok, %{value: v, currency: cur}},
+         %{source: :trading_risk} = now
+       )
+       when is_number(v),
+       do: if(cur in ["USD", nil], do: usd(v), else: "#{usd(now.value)} (#{cur})")
+
+  defp health_fact(:trading_risk, {:ok, %{value: v, currency: cur}}, _now) when is_number(v),
+    do: "#{round(v)} #{cur}"
+
+  defp health_fact(_app, _source, _now), do: "ok"
+
+  # Up, but nothing in it: worth a look (amber), not an error.
+  defp supplied_nothing?({:ok, %{records: []}}), do: true
+  defp supplied_nothing?(_), do: false
+
   defp edited?(nil), do: false
 
   defp edited?(o),
@@ -405,11 +434,25 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                   if(h.status == :ok, do: "bg-success", else: "bg-error")
                 ]}></span>
                 <span class="font-data text-[11px]">{h.app}</span>
-                <span class={[
-                  "ml-auto font-data text-[11px] uppercase",
-                  if(h.status == :ok, do: "text-success", else: "text-error")
-                ]}>
-                  {h.status}
+                <span
+                  :if={h.status != :ok}
+                  class="ml-auto font-data text-[11px] uppercase text-error"
+                >
+                  down
+                </span>
+                <span
+                  :if={h.status == :ok}
+                  id={"health-#{h.app}"}
+                  class={[
+                    "ml-auto font-data text-[11px] whitespace-nowrap",
+                    if(supplied_nothing?(@sources[h.app]),
+                      do: "text-warning",
+                      else: "text-base-content/70"
+                    )
+                  ]}
+                  title="ok: what this source supplied to the snapshot"
+                >
+                  {health_fact(h.app, @sources[h.app], @now_info)}
                 </span>
               </div>
             </div>
