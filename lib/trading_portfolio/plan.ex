@@ -190,12 +190,10 @@ defmodule TradingPortfolio.Plan do
     decision_level(p, l)
   end
 
-  @doc """
-  How today's label sits with a strategy's evidence: `:fits` (Strong or
-  Leaning today), `:off_regime` (Strong or Leaning only in other labels),
-  `:unproven` (in none).
-  """
-  def fit(regime, meant_for) do
+  # How today's label sits with a strategy's evidence: :fits (Strong or
+  # Leaning today), :off_regime (Strong or Leaning only in other labels),
+  # :unproven (in none).
+  defp fit(regime, meant_for) do
     cond do
       regime in meant_for -> :fits
       meant_for != [] -> :off_regime
@@ -301,9 +299,6 @@ defmodule TradingPortfolio.Plan do
     end
   end
 
-  @doc "The trading_live fill samples a plan can rest on."
-  def live_fill_options, do: [:all, :real]
-
   defp live_records(sources, live_fills) when live_fills in [:all, :real] do
     case Map.get(sources, :trading_live) do
       {:ok, %{records: recs}} ->
@@ -336,11 +331,10 @@ defmodule TradingPortfolio.Plan do
 
   defp conflict?(%Cell{sign_conflict?: conflict?}), do: conflict?
 
-  @doc false
-  def level_rank(:strong), do: 3
-  def level_rank(:leaning), do: 2
-  def level_rank(:negative), do: 0
-  def level_rank(:thin), do: 1
+  defp level_rank(:strong), do: 3
+  defp level_rank(:leaning), do: 2
+  defp level_rank(:negative), do: 0
+  defp level_rank(:thin), do: 1
 
   defp sort_rows(rows),
     do: Enum.sort_by(rows, &{-level_rank(&1.level), -((&1.cell.lcb95_adjusted || -1.0e9) * 1.0)})

@@ -24,8 +24,8 @@ defmodule TradingPortfolio.Capital do
 
   @label "simulated from past results"
 
-  @doc "Configured capital settings (now fallback, target, presets)."
-  def settings, do: Application.get_env(:trading_portfolio, :capital, [])
+  # Configured capital settings (now fallback, target, presets).
+  defp settings, do: Application.get_env(:trading_portfolio, :capital, [])
 
   def presets, do: Keyword.get(settings(), :presets, [12_000, 25_000, 50_000, 100_000, 250_000])
 

@@ -161,17 +161,16 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   defp build_plans(socket) do
     a = socket.assigns
-    opts = [live_fills: a.live_fills, now: a.run.taken_at]
-    plans = Map.new(Plan.labels(), &{&1, Plan.build(a.sources, &1, opts)})
+    plans = Plan.alternatives(a.sources, live_fills: a.live_fills, now: a.run.taken_at)
 
     prev_plans =
-      if a.prev_run do
-        prev_sources = Cache.sources(a.prev_run)
-        prev_opts = [live_fills: a.live_fills, now: a.prev_run.taken_at]
-        Map.new(Plan.labels(), &{&1, Plan.build(prev_sources, &1, prev_opts)})
-      else
-        %{}
-      end
+      if a.prev_run,
+        do:
+          Plan.alternatives(Cache.sources(a.prev_run),
+            live_fills: a.live_fills,
+            now: a.prev_run.taken_at
+          ),
+        else: %{}
 
     assign(socket, plans: plans, prev_plans: prev_plans)
   end
