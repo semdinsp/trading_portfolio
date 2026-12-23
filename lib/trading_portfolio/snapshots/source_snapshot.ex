@@ -10,6 +10,7 @@ defmodule TradingPortfolio.Snapshots.SourceSnapshot do
     field :app, :string
     field :status, :string
     field :error, :string
+    # Written until 2026-12-23 only (a JSON copy of `term`); read by nothing.
     field :payload, :map
     field :term, :binary, redact: true
 

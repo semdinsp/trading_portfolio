@@ -481,7 +481,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         <span title={"this regime's mean blended with the strategy's mean across all regimes, weighted by sessions: #{TradingPortfolio.Rules.get(:shrink_prior_sessions)} sessions here count as much as the overall mean"}>
           blended
         </span>
-        <.signed value={@cell.shrunk_mean} force={if @danger, do: "error"} /> · lcb
+        <.signed value={@cell.blended_mean} force={if @danger, do: "error"} /> · lcb
         <.signed value={@cell.lcb95_adjusted} force={if @danger, do: "error"} />
       </div>
       <div class="font-data text-[10px] text-base-content/40">

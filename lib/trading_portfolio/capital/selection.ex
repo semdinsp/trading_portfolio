@@ -54,7 +54,7 @@ defmodule TradingPortfolio.Capital.Selection do
       units: units,
       risk: risk,
       cost_round_trip: cost,
-      expected: per_trade.(p.shrunk_r) * p.closes_per_session,
+      expected: per_trade.(p.blended_r) * p.closes_per_session,
       lower: if(is_number(p.lcb_r), do: per_trade.(p.lcb_r) * p.closes_per_session),
       replay: replay,
       intervals: intervals,

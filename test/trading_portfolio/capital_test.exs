@@ -23,7 +23,7 @@ defmodule TradingPortfolio.CapitalTest do
         unit_risk: 1.0,
         unit_notional: 100.0,
         max_traded_units: 100,
-        shrunk_r: 0.3,
+        blended_r: 0.3,
         lcb_r: 0.1,
         closes_per_session: 1.0,
         cost_hist_r: 0.0,
@@ -231,6 +231,26 @@ defmodule TradingPortfolio.CapitalTest do
     assert is_number(econ.lower)
     assert view.totals.idle_capital >= 0
     assert view.label == "simulated from past results"
+  end
+
+  test "the MCP JSON names the blended mean blended_mean_r in both the plan and the capital set" do
+    srcs = sources([live_record("a", 0.4)])
+    plan = Plan.build(srcs, @regime)
+    {:ok, view} = Capital.build(srcs, plan, 100_000)
+
+    json =
+      Jason.encode!(%{
+        plan: TradingPortfolio.PlanJSON.render(plan),
+        capital: TradingPortfolio.CapitalJSON.render(view)
+      })
+
+    decoded = Jason.decode!(json)
+
+    assert [%{"blended_mean_r" => r}] = decoded["capital"]["set"]
+    assert is_number(r)
+    assert json =~ ~s("blended_mean_r")
+    refute json =~ "shrunk"
+    refute json =~ ~s("expected_r")
   end
 
   test "the capital set shows the plan's decision level, not the live record's" do

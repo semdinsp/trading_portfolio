@@ -1,7 +1,8 @@
 defmodule TradingPortfolio.Snapshots do
   @moduledoc """
   Append-only record of every source read. One `snapshot_runs` row per
-  fetch, one `source_snapshots` row per source (status, error, payload).
+  fetch, one `source_snapshots` row per source (status, error, and the
+  normalised data as a compressed Erlang term).
   There is no update function, and a database trigger refuses UPDATE on
   both tables: old data is never rewritten, and a failed source is stored
   as failed, never filled from an earlier run.
@@ -38,10 +39,13 @@ defmodule TradingPortfolio.Snapshots do
         })
 
       for {app, result} <- sources do
-        {status, error, payload, term} =
+        # Only the term is stored, compressed (binary_to_term reads it as
+        # is). The jsonb `payload` copy stopped on 2026-12-23: nothing read
+        # it and it doubled each run's size; older rows keep theirs.
+        {status, error, term} =
           case result do
-            {:ok, data} -> {"ok", nil, encodable(data), :erlang.term_to_binary(data)}
-            {:error, reason} -> {"down", to_string_error(reason), nil, nil}
+            {:ok, data} -> {"ok", nil, :erlang.term_to_binary(data, [:compressed])}
+            {:error, reason} -> {"down", to_string_error(reason), nil}
           end
 
         Repo.insert!(%SourceSnapshot{
@@ -49,7 +53,6 @@ defmodule TradingPortfolio.Snapshots do
           app: Atom.to_string(app),
           status: status,
           error: error,
-          payload: payload,
           term: term
         })
       end
@@ -135,11 +138,6 @@ defmodule TradingPortfolio.Snapshots do
 
   @doc "The latest run, or nil."
   def latest, do: Run |> order_by(desc: :taken_at) |> limit(1) |> Repo.one()
-
-  # jsonb wants string-keyed maps; round-trip through Jason to get one.
-  defp encodable(data), do: data |> Jason.encode!() |> Jason.decode!() |> wrap()
-  defp wrap(m) when is_map(m), do: m
-  defp wrap(other), do: %{"value" => other}
 
   defp to_string_error(r) when is_binary(r), do: r
   defp to_string_error(r), do: inspect(r)
