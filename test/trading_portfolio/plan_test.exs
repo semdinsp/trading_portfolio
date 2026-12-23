@@ -268,4 +268,43 @@ defmodule TradingPortfolio.PlanTest do
     assert map_size(alts) == 9
     assert Map.has_key?(alts, "stressed|down")
   end
+
+  describe "regime fit and today's trades" do
+    alias TradingPortfolio.Fixtures
+
+    test "a strategy is meant for the labels where it is Strong or Leaning" do
+      fits = Fixtures.live_record("fits", 0.4, @regime)
+      off = Fixtures.live_record("off", 0.4, "stressed|down")
+      none = Fixtures.live_record("none", -0.4, @regime)
+
+      plan = Plan.build(Fixtures.sources([fits, off, none]), @regime)
+      by_id = Map.new(plan.live, &{&1.record.version_id, &1})
+
+      assert %{fit: :fits, meant_for: [@regime]} = by_id["fits"]
+      assert %{fit: :off_regime, meant_for: ["stressed|down"]} = by_id["off"]
+      assert %{fit: :unproven, meant_for: []} = by_id["none"]
+
+      # The same evidence fits on a stressed|down day.
+      stressed = Plan.build(Fixtures.sources([off]), "stressed|down")
+      assert [%{fit: :fits}] = stressed.live
+    end
+
+    test "today counts closes entered on the snapshot's NY session, in the chosen sample" do
+      [first | rest] = Fixtures.closes("t", 12, 0.5)
+      closes = [%{first | simulated?: true} | rest]
+      rec = %{Fixtures.live_record("t", 0.5) | closes: closes}
+      # 2026-10-01 is the first session; 22:00 UTC is 18:00 ET the same day.
+      at = ~U[2026-10-01 22:00:00Z]
+
+      all = Plan.build(Fixtures.sources([rec]), @regime, now: at)
+      assert all.session_date == ~D[2026-10-01]
+      assert [%{today: %{closes: 2, r: 1.0, pnl_net: 10.0}}] = all.live
+
+      real = Plan.build(Fixtures.sources([rec]), @regime, now: at, live_fills: :real)
+      assert [%{today: %{closes: 1, r: 0.5}}] = real.live
+
+      later = Plan.build(Fixtures.sources([rec]), @regime, now: ~U[2026-12-01 15:00:00Z])
+      assert [%{today: %{closes: 0, r: 0}}] = later.live
+    end
+  end
 end

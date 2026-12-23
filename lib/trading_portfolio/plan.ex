@@ -67,7 +67,8 @@ defmodule TradingPortfolio.Plan do
     live = live_records(sources, live_fills)
     paper_by_id = Map.new(paper, &{&1.version_id, &1})
 
-    live_rows = Enum.map(live, &live_row(&1, regime, paper_by_id, down))
+    today = ny_date(built_at)
+    live_rows = Enum.map(live, &live_row(&1, regime, paper_by_id, down, today, live_fills))
 
     live_now_ids =
       live_rows
@@ -100,6 +101,7 @@ defmodule TradingPortfolio.Plan do
     %{
       regime: regime,
       regime_session_date: regime_session_date(sources),
+      session_date: today,
       live_fills: live_fills,
       rules_version: Rules.version(),
       rules_fingerprint: Rules.fingerprint(),
@@ -117,7 +119,7 @@ defmodule TradingPortfolio.Plan do
     }
   end
 
-  defp live_row(rec, regime, paper_by_id, down) do
+  defp live_row(rec, regime, paper_by_id, down, today, live_fills) do
     live_cell = Eligibility.cell_for(rec.cells, regime, rec)
     source = rec.source_version_id && Map.get(paper_by_id, rec.source_version_id)
     paper_cell = source && Eligibility.cell_for(source.cells, regime, source)
@@ -125,6 +127,8 @@ defmodule TradingPortfolio.Plan do
     level = decision_level(paper_cell, live_cell)
     unresolved = source_unavailable(rec, source, down)
     diverging = diverging(paper_cell, live_cell)
+    meant_for = meant_for(rec, source)
+    fit = fit(regime, meant_for)
 
     action =
       cond do
@@ -154,9 +158,56 @@ defmodule TradingPortfolio.Plan do
       level: level,
       action: action,
       diverging?: is_binary(diverging),
+      meant_for: meant_for,
+      fit: fit,
+      today: today_trades(rec[:closes] || [], today, live_fills),
       notes: notes
     }
   end
+
+  # The labels where this strategy's decision level (paper and live,
+  # combined as for today's) is Strong or Leaning: what its evidence says
+  # it is for. trading_live itself runs every strategy in every regime.
+  defp meant_for(rec, source),
+    do: for(l <- labels(), level_in(rec, source, l) in [:strong, :leaning], do: l)
+
+  defp level_in(rec, source, label) do
+    live_cell = Eligibility.cell_for(rec.cells, label, rec)
+    paper_cell = source && Eligibility.cell_for(source.cells, label, source)
+    {p, l} = cross(paper_cell, live_cell)
+    decision_level(p, l)
+  end
+
+  @doc """
+  How today's label sits with a strategy's evidence: `:fits` (Strong or
+  Leaning today), `:off_regime` (Strong or Leaning only in other labels),
+  `:unproven` (in none).
+  """
+  def fit(regime, meant_for) do
+    cond do
+      regime in meant_for -> :fits
+      meant_for != [] -> :off_regime
+      true -> :unproven
+    end
+  end
+
+  # Closes entered on `today`'s session (NY), in the chosen fill sample:
+  # what the strategy has actually done today, as of the snapshot.
+  defp today_trades(closes, today, live_fills) do
+    todays =
+      closes
+      |> live_sample(live_fills)
+      |> Enum.filter(&(&1.session_date == today and not Map.get(&1, :churn?, false)))
+
+    %{
+      closes: length(todays),
+      r: todays |> Enum.map(& &1.r) |> Enum.filter(&is_number/1) |> Enum.sum(),
+      pnl_net: todays |> Enum.map(& &1.pnl_net) |> Enum.filter(&is_number/1) |> Enum.sum()
+    }
+  end
+
+  defp ny_date(%DateTime{} = at),
+    do: at |> DateTime.shift_zone!("America/New_York") |> DateTime.to_date()
 
   # Paper positive, live negative in this regime (raw means, any sample
   # size from :divergence_min_live_closes): a note, or nil.

@@ -471,6 +471,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                 <% running(@plan) == [] -> %>
                   <.answer heading="Nothing running in trading_live" />
                 <% true -> %>
+                  <.running_summary plan={@plan} />
                   <div class="overflow-x-auto">
                     <table class="w-full text-xs" id="live-table">
                       <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
@@ -479,6 +480,8 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                           <th class="text-left py-1 pr-3">Paper</th>
                           <th class="text-left py-1 pr-3">Live</th>
                           <th class="text-left py-1 pr-3">Combined</th>
+                          <th class="text-left py-1 pr-3">Regime fit</th>
+                          <th class="text-right py-1 pr-3">Today</th>
                           <th class="text-left py-1">Suggestion</th>
                         </tr>
                       </thead>
@@ -515,6 +518,8 @@ defmodule TradingPortfolioWeb.PortfolioLive do
                             </span>
                             <.tag :if={r.diverging?} color="warning">diverging</.tag>
                           </td>
+                          <td class="py-2 pr-3"><.fit_cell row={r} regime={@plan.regime} /></td>
+                          <td class="py-2 pr-3 text-right"><.today_cell today={r.today} /></td>
                           <td class="py-2"><.action_badge action={r.action} /></td>
                         </tr>
                       </tbody>
@@ -1147,6 +1152,83 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         next session's close.
         <span :if={is_nil(@track.stored_today)}>No plan is stored for today yet.</span>
       </p>
+    </div>
+    """
+  end
+
+  # One line over the running table: how many strategies fit today's
+  # label, how many are running off-regime, and what they did today.
+  attr :plan, :map, required: true
+
+  defp running_summary(assigns) do
+    rows = running(assigns.plan)
+    by_fit = Enum.frequencies_by(rows, & &1.fit)
+
+    assigns =
+      assign(assigns,
+        count: length(rows),
+        fits: Map.get(by_fit, :fits, 0),
+        off: Map.get(by_fit, :off_regime, 0),
+        unproven: Map.get(by_fit, :unproven, 0),
+        closes: rows |> Enum.map(& &1.today.closes) |> Enum.sum(),
+        pnl: rows |> Enum.map(& &1.today.pnl_net) |> Enum.sum(),
+        as_of:
+          assigns.plan.built_at
+          |> DateTime.shift_zone!("America/New_York")
+          |> Calendar.strftime("%H:%M ET")
+      )
+
+    ~H"""
+    <div id="running-summary" class="font-data text-[11px] text-base-content/70">
+      {@count} running · <span class="text-info">{@fits} fit {@plan.regime}</span>
+      · <span class={@off > 0 && "text-warning"}>{@off} off-regime</span>
+      · {@unproven} unproven in any regime
+      · today ({@plan.session_date}): {@closes} closed trades, <.signed value={@pnl} format={:usd2} />
+      net, as of the snapshot at {@as_of}
+    </div>
+    """
+  end
+
+  attr :row, :map, required: true
+  attr :regime, :string, required: true
+
+  defp fit_cell(assigns) do
+    ~H"""
+    <div class="flex flex-col gap-1">
+      <span :if={@row.fit == :fits}>
+        <.tag color="info" title={"Strong or Leaning in #{@regime}"}>fits today</.tag>
+      </span>
+      <span :if={@row.fit == :off_regime}>
+        <.tag color="warning" title={"not Strong or Leaning in #{@regime}"}>off-regime</.tag>
+      </span>
+      <span :if={@row.fit == :unproven}>
+        <.tag title="Strong or Leaning in no regime yet">unproven</.tag>
+      </span>
+      <span
+        :if={@row.meant_for != []}
+        class="font-data text-[10px] text-base-content/50"
+        title="labels where this strategy's evidence is Strong or Leaning"
+      >
+        for {Enum.join(@row.meant_for, ", ")}
+      </span>
+    </div>
+    """
+  end
+
+  attr :today, :map, required: true
+
+  defp today_cell(%{today: %{closes: 0}} = assigns) do
+    ~H"""
+    <span class="font-data text-base-content/30" title="no trades closed today yet">—</span>
+    """
+  end
+
+  defp today_cell(assigns) do
+    ~H"""
+    <div class="font-data text-[11px] whitespace-nowrap">
+      <div>{@today.closes} closed</div>
+      <div><.signed value={@today.r} /> R</div>
+      <div><.signed value={@today.pnl_net} format={:usd2} /></div>
     </div>
     """
   end
