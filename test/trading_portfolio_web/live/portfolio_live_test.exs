@@ -277,7 +277,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
         actual_usd: -4.0,
         equal_usd: 3.0,
         trades: %{"session" => 4},
-        strategies: [],
+        strategies: [%{"version_id" => @id, "r_sum" => 0.5}],
         notes: [],
         evaluated_at: Snapshots.stored_time(now)
       })
@@ -290,6 +290,18 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
       assert html =~ ~r/id="track-total-plan".*?text-success[^>]*>\+?\$12\.50/s
       assert html =~ ~r/id="track-total-actual".*?text-error[^>]*>-\$4\.00/s
       refute html =~ ~r/\bedge\b/i
+
+      # Every variant is on the board; @id's 0.5 R at $36 is $18 for any set holding it.
+      board = view_board(html)
+      assert board =~ "Plan variants"
+      assert board =~ ~s(id="variant-skip_off_regime")
+      assert board =~ ~r/id="variant-all_running".*?\$18\.00/s
+      assert board =~ "leading"
     end
+  end
+
+  defp view_board(html) do
+    [_, rest] = String.split(html, ~s(id="track-variants"), parts: 2)
+    rest
   end
 end

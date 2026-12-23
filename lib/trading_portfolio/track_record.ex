@@ -37,7 +37,7 @@ defmodule TradingPortfolio.TrackRecord do
 
   alias TradingPortfolio.{Capital, Plan, PlanJSON, Repo, Rules, Schedule, Snapshots}
   alias TradingPortfolio.Evidence.Close
-  alias TradingPortfolio.TrackRecord.{SessionResult, StoredPlan}
+  alias TradingPortfolio.TrackRecord.{SessionResult, StoredPlan, Variants}
 
   @sessions_needed 20
 
@@ -409,12 +409,19 @@ defmodule TradingPortfolio.TrackRecord do
         _ -> nil
       end
 
+    plans_by_id =
+      from(p in StoredPlan, where: p.id in ^Enum.map(results, & &1.stored_plan_id))
+      |> Repo.all()
+      |> Map.new(&{&1.id, &1.plan})
+
     %{
       summary: summary(results),
       results: results,
       labels: labels,
       provisional: provisional,
-      stored_today: stored
+      stored_today: stored,
+      variants: Variants.board(Enum.map(results, &{plans_by_id[&1.stored_plan_id], &1})),
+      variants_today: provisional && Variants.score(stored.plan, provisional)
     }
   end
 end

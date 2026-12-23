@@ -126,6 +126,14 @@ after the next session's close; a session that isn't counted is muted
 and tagged `not counted` with its reason. The page always says that
 every trade counts at the same dollars at risk.
 
+Under it, **Plan variants** scores several plans the same way every
+session, best total first: everything running, pause Negative, skip
+off-regime, Strong + Leaning today, Strong today, nothing on. The top
+row carries `leading` (`info`), never a success colour, and the header
+says a leader means nothing before 20 sessions. A variant an older
+stored plan can't score shows `n/a`, and those sessions are left out of
+the ranking (the header counts them).
+
 ### Paper · Live · Combined
 
 Every live strategy row shows three columns, in this order: **Paper** (its
