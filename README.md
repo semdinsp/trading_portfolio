@@ -74,6 +74,28 @@ trading_live was down is stored but not counted. No plan is stored from a
 snapshot taken at or after 09:30 ET, and a day with no plan (for example
 no regime label at 08:45) is alerted and doesn't count.
 
+### Plan variants
+
+To learn which rule works, several plans are scored side by side every
+session, the same way as "actually live" (each strategy's net R that
+session x the same dollars at risk):
+
+| Variant | Switches on, from what was running at 08:45 |
+|---|---|
+| Everything running | all of it (what trading_live does) |
+| Pause Negative | all except Negative in today's label |
+| Skip off-regime | all except strategies Strong/Leaning only in other labels |
+| Strong + Leaning today | only Strong or Leaning in today's label |
+| Strong today | only Strong in today's label |
+| Nothing on | none |
+
+They are worked out from the stored 08:45 plan and each session's
+stored per-strategy results, so nothing extra is stored and a new
+variant scores every past session too. Variants are ranked over the
+sessions every variant can score (a plan stored before 2026-12-23 has no
+regime fit). After 20 sessions the leader is the candidate for the
+default rule. `get_track_record` returns the board as `plan_variants`.
+
 ## Morning alert
 
 Through the `notifier` library (semdinsp/elixir-notifier), Telegram only,

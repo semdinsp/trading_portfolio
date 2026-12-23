@@ -1143,6 +1143,8 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         </table>
       </div>
 
+      <.variant_board track={@track} />
+
       <p
         :if={@track.results == [] and is_nil(@track.provisional)}
         class="text-xs text-base-content/60"
@@ -1152,6 +1154,76 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         next session's close.
         <span :if={is_nil(@track.stored_today)}>No plan is stored for today yet.</span>
       </p>
+    </div>
+    """
+  end
+
+  # Several plans scored the same way every session, best total first.
+  attr :track, :map, required: true
+
+  defp variant_board(assigns) do
+    assigns = assign(assigns, b: assigns.track.variants, today: assigns.track[:variants_today])
+
+    ~H"""
+    <div id="track-variants" class="space-y-2">
+      <div class="flex flex-wrap items-center gap-3">
+        <h3 class="text-xs uppercase tracking-wider text-base-content/70">Plan variants</h3>
+        <span class="font-data text-[11px] text-base-content/50">
+          {@b.sessions} of {TradingPortfolio.TrackRecord.sessions_needed()} sessions · same dollars at risk per trade · a leader means nothing before 20
+          <span :if={@b.skipped > 0}>
+            · {@b.skipped} older session(s) left out: their plan predates regime fit
+          </span>
+        </span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
+            <tr class="border-b border-base-300">
+              <th class="text-left py-1 pr-3">Variant</th>
+              <th class="text-left py-1 pr-3">Switches on</th>
+              <th class="text-right py-1 pr-3">Total</th>
+              <th class="text-right py-1 pr-3">Per session</th>
+              <th class="text-right py-1 pr-3">Worst session</th>
+              <th class="text-right py-1">Today so far</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              :for={v <- @b.rows}
+              id={"variant-#{v.key}"}
+              class="border-b border-base-300/60 align-top"
+            >
+              <td class="py-1.5 pr-3 whitespace-nowrap">
+                {v.name}
+                <.tag :if={@b.leader == v.key and @b.sessions > 0} color="info">leading</.tag>
+              </td>
+              <td class="py-1.5 pr-3 text-[11px] text-base-content/60">{v.rule}</td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed :if={@b.sessions > 0} value={v.total} format={:usd2} />
+                <span :if={@b.sessions == 0} class="font-data text-base-content/30">—</span>
+              </td>
+              <td class="py-1.5 pr-3 text-right">
+                <.signed value={v.per_session} format={:usd2} />
+              </td>
+              <td class="py-1.5 pr-3 text-right"><.signed value={v.worst} format={:usd2} /></td>
+              <td class="py-1.5 text-right">
+                <.signed
+                  :if={@today && is_number(@today[v.key])}
+                  value={@today[v.key]}
+                  format={:usd2}
+                />
+                <span
+                  :if={@today && is_nil(@today[v.key])}
+                  class="font-data text-[10px] text-base-content/40"
+                  title="today's stored plan predates regime fit"
+                >
+                  n/a
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
     """
   end
