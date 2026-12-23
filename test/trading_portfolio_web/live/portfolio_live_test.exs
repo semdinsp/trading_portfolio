@@ -106,6 +106,21 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert row =~ "for normal|up"
   end
 
+  test "source health says what each ok source supplied, and DOWN in words", %{conn: conn} do
+    snapshot(good_sources() |> Map.put(:trading_pairs, {:error, "connection refused"}))
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    fact = fn app -> view |> element("#health-#{app}") |> render() end
+    assert fact.(:trading_system) =~ ~r/text-warning.*0 versions/s
+    refute fact.(:trading_live) =~ "text-warning"
+    assert fact.(:trading_live) =~ "2 running"
+    assert fact.(:trading_signal) =~ "normal|up"
+    assert fact.(:trading_risk) =~ "$12,000"
+
+    refute has_element?(view, "#health-trading_pairs")
+    assert view |> element("#source-health") |> render() =~ ~r/trading_pairs.*?>\s*down\s*</s
+  end
+
   test "a zero or missing return is muted; DIVERGING forces red" do
     alias TradingPortfolioWeb.PortfolioComponents, as: PC
     assert render_component(&PC.signed/1, value: nil) =~ "text-base-content/50"
