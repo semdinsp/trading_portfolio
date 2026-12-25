@@ -55,7 +55,11 @@ defmodule TradingPortfolio.PlanJSON do
                 session_date: plan.session_date,
                 closes: r.today.closes,
                 r: round4(r.today.r),
-                pnl_net: round4(r.today.pnl_net)
+                pnl_net: round4(r.today.pnl_net),
+                by_fill:
+                  Map.new(r.today_by_fill, fn {k, t} ->
+                    {k, %{closes: t.closes, r: round4(t.r), pnl_net: round4(t.pnl_net)}}
+                  end)
               },
               notes: r.notes
             }
