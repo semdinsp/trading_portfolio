@@ -460,8 +460,8 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         fits: Map.get(by_fit, :fits, 0),
         off: Map.get(by_fit, :off_regime, 0),
         unproven: Map.get(by_fit, :unproven, 0),
-        closes: rows |> Enum.map(& &1.today.closes) |> Enum.sum(),
-        pnl: rows |> Enum.map(& &1.today.pnl_net) |> Enum.sum(),
+        paper: fill_total(rows, :simulated),
+        live: fill_total(rows, :real),
         as_of:
           assigns.plan.built_at
           |> TradingPortfolio.Market.ny()
@@ -473,10 +473,26 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
       {@count} running · <span class="text-info">{@fits} fit {@plan.regime}</span>
       · <span class={@off > 0 && "text-warning"}>{@off} off-regime</span>
       · {@unproven} unproven in any regime
-      · today ({@plan.session_date}): {@closes} closed trades, <.signed value={@pnl} format={:usd2} />
-      net, as of the snapshot at {@as_of}
+      · today ({@plan.session_date}):
+      <span id="today-paper">
+        paper {@paper.closes} closed, <.signed value={@paper.pnl_net} format={:usd2} /> net
+      </span>
+      ·
+      <span id="today-live" class="text-base-content">
+        live {@live.closes} closed, <.signed value={@live.pnl_net} format={:usd2} /> net
+      </span>
+      · as of the snapshot at {@as_of}
     </div>
     """
+  end
+
+  # Today's closes and net across running strategies, for one fill type
+  # (:simulated = paper fills in trading_live, :real = live fills).
+  defp fill_total(rows, kind) do
+    %{
+      closes: rows |> Enum.map(& &1.today_by_fill[kind].closes) |> Enum.sum(),
+      pnl_net: rows |> Enum.map(& &1.today_by_fill[kind].pnl_net) |> Enum.sum()
+    }
   end
 
   attr :row, :map, required: true
