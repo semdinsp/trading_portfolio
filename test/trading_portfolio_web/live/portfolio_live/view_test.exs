@@ -57,6 +57,20 @@ defmodule TradingPortfolioWeb.PortfolioLive.ViewTest do
     assert View.health_fact(:trading_signal, {:error, "down"}, nil) == "ok"
   end
 
+  test "the fallback note goes once the after-the-open check has a live label" do
+    note = "no live regime label yet (trading_signal hasn't evaluated one this session): x"
+    plan = %{warnings: [note, "trading_live is down"]}
+
+    assert View.plan_warnings(plan, nil) == [note, "trading_live is down"]
+    assert View.plan_warnings(plan, %{status: "unconfirmed"}) == [note, "trading_live is down"]
+    assert View.plan_warnings(plan, %{status: "confirmed"}) == ["trading_live is down"]
+    assert View.plan_warnings(plan, %{status: "switched"}) == ["trading_live is down"]
+    assert View.plan_warnings(nil, nil) == []
+
+    tile = {:ok, %{label: "normal|up", source: :last_change}}
+    assert View.health_fact(:trading_signal, tile, nil) == "normal|up (last known)"
+  end
+
   test "limit names in words" do
     assert View.limit_text({:bucket_open_risk, "options"}) == "options bucket open risk"
     assert View.limit_text(:risk_per_trade) == "risk per trade"

@@ -263,6 +263,19 @@ defmodule TradingPortfolio.PlanTest do
     assert Enum.any?(plan.warnings, &(&1 =~ "last recorded session's label from 2026-12-19"))
   end
 
+  test "a last-change fallback label is flagged, naming the label and date" do
+    srcs =
+      sources([], [])
+      |> Map.put(
+        :trading_signal,
+        {:ok, %{label: @regime, session_date: ~D[2026-12-19], source: :last_change}}
+      )
+
+    plan = Plan.build(srcs, @regime, now: ~U[2026-12-22 03:00:00Z])
+    [w] = Enum.filter(plan.warnings, &Plan.fallback_note?/1)
+    assert w =~ "using #{@regime}, the label after its last change on 2026-12-19"
+  end
+
   test "there is a plan for every label" do
     alts = Plan.alternatives(sources([], []))
     assert map_size(alts) == 9

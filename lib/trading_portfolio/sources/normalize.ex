@@ -264,6 +264,36 @@ defmodule TradingPortfolio.Sources.Normalize do
   def current_regime(_), do: {:error, "unexpected get_current_regime shape"}
 
   @doc """
+  The label in force at trading_signal's last label change, from
+  `list_regime_transitions` rows (oldest first). trading_signal writes a
+  row at every change and at the first label after each restart, so the
+  last row's `to_label` is the live label as it last stood. Preferred over
+  `last_session_regime/1`, whose closing label ignores the live label's
+  buffer and can differ from it.
+  """
+  def last_change_regime(%{"transitions" => rows}) when is_list(rows) do
+    rows
+    |> Enum.filter(&(is_binary(&1["to_label"]) and &1["to_label"] != ""))
+    |> List.last()
+    |> case do
+      nil ->
+        {:error, "trading_signal recorded no label change in the last 30 days"}
+
+      r ->
+        {:ok,
+         %{
+           label: r["to_label"],
+           session_date: date(r["session_date"]),
+           evaluated_at: nil,
+           label_since: r["label_since"],
+           source: :last_change
+         }}
+    end
+  end
+
+  def last_change_regime(_), do: {:error, "unexpected list_regime_transitions shape"}
+
+  @doc """
   The last known label from `list_regime_sessions` rows (oldest first):
   the most recent session that has a label. That is the session's closing
   label; it only chooses which plan is primary (every label gets an

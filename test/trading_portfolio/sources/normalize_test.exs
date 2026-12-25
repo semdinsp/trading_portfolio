@@ -262,6 +262,24 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
     assert {:error, _} = Normalize.last_session_regime(%{"sessions" => []})
   end
 
+  test "no live label: the last label change's to_label is the last known label" do
+    {:ok, r} =
+      Normalize.last_change_regime(%{
+        "transitions" => [
+          %{"session_date" => "2026-12-18", "to_label" => "normal|up", "label_since" => "x"},
+          %{"session_date" => "2026-12-23", "to_label" => "calm|up"},
+          %{"session_date" => "2026-12-24", "to_label" => nil}
+        ]
+      })
+
+    assert r.label == "calm|up"
+    assert r.session_date == ~D[2026-12-23]
+    assert r.source == :last_change
+
+    assert {:error, _} = Normalize.last_change_regime(%{"transitions" => []})
+    assert {:error, _} = Normalize.last_change_regime(%{})
+  end
+
   test "allocation limits are fractions of equity" do
     {:ok, limits} =
       Normalize.allocation_limits(%{
