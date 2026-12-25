@@ -71,6 +71,36 @@ defmodule TradingPortfolioWeb.PortfolioLive.ViewTest do
     assert View.health_fact(:trading_signal, tile, nil) == "normal|up (last known)"
   end
 
+  test "the plan heading says whether the plan was confirmed, switched or is an alternative" do
+    t = ~U[2026-12-24 14:30:00Z]
+
+    assert View.plan_heading("stressed|down", %{status: "confirmed"}) ==
+             {"Alternative plan: stressed|down", {"info", "not today's plan"}}
+
+    assert View.plan_heading(nil, %{status: "confirmed", evaluated_at: t}) ==
+             {"Today's plan", {"success", "confirmed 09:30 ET"}}
+
+    assert View.plan_heading(nil, %{status: "switched", evaluated_at: t, morning_label: "calm|up"}) ==
+             {"Today's plan (switched)", {"warning", "switched 09:30 ET · was calm|up"}}
+
+    assert View.plan_heading(nil, %{status: "unconfirmed"}) ==
+             {"Today's plan", {"warning", "unconfirmed"}}
+
+    assert View.plan_heading(nil, nil) == {"Today's plan", {"base-content", "morning label"}}
+  end
+
+  test "running strategies outside the plan are listed after those that fit" do
+    row = fn id, fit -> %{record: %{version_id: id, live?: true}, fit: fit} end
+
+    plan = %{
+      live: [row.("a", :off_regime), row.("b", :fits), row.("c", :unproven), row.("d", :fits)]
+    }
+
+    assert Enum.map(View.plan_rows(plan), & &1.record.version_id) == ~w(b d a c)
+    assert View.outside_plan?(row.("a", :off_regime))
+    refute View.outside_plan?(row.("b", :fits))
+  end
+
   test "limit names in words" do
     assert View.limit_text({:bucket_open_risk, "options"}) == "options bucket open risk"
     assert View.limit_text(:risk_per_trade) == "risk per trade"
