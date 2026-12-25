@@ -110,7 +110,10 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     snapshot(good_sources())
     {:ok, view, _html} = live(conn, ~p"/")
 
-    assert view |> element("#running-summary") |> render() =~ "fit normal|up"
+    summary = view |> element("#running-summary") |> render()
+    assert summary =~ "fit normal|up"
+    assert view |> element("#today-paper") |> render() =~ "paper"
+    assert view |> element("#today-live") |> render() =~ "live"
     row = view |> element("#live-#{@id}") |> render()
     assert row =~ "fits plan"
     assert row =~ "for normal|up"
