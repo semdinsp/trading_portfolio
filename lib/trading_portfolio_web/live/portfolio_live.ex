@@ -265,6 +265,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
           </.panel>
         <% else %>
           <PlanPanels.source_health
+            check={@check}
             health={@health}
             now_info={@now_info}
             plan={@plan}

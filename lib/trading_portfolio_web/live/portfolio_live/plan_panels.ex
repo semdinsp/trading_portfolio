@@ -10,6 +10,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
 
   alias TradingPortfolio.{PlanDiff}
 
+  attr :check, :any, default: nil
   attr :health, :any, required: true
   attr :now_info, :any, required: true
   attr :plan, :any, required: true
@@ -34,7 +35,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         <span class="uppercase">{h.app} down</span>
         — missing {missing(h.app)}. <span class="text-error/70">{h.error}</span>
       </.strip>
-      <.strip :for={w <- (@plan && @plan.warnings) || []} kind={:warning}>{w}</.strip>
+      <.strip :for={w <- plan_warnings(@plan, @check)} kind={:warning}>{w}</.strip>
       <.strip :for={w <- @now_info.warnings} kind={:warning}>{w}</.strip>
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-base-300 border border-base-300">
         <div

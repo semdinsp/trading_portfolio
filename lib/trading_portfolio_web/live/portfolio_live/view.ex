@@ -44,6 +44,18 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
     end
   end
 
+  @doc """
+  The plan's warnings for the page. Once the after-the-open check has a
+  live label (confirmed or switched), the morning fallback note no longer
+  describes the plan shown, so it is dropped.
+  """
+  def plan_warnings(nil, _check), do: []
+
+  def plan_warnings(plan, %{status: status}) when status in ["confirmed", "switched"],
+    do: Enum.reject(plan.warnings, &Plan.fallback_note?/1)
+
+  def plan_warnings(plan, _check), do: plan.warnings
+
   def evaluated(%{evaluated_at: %DateTime{} = t}), do: " (evaluated #{ny_time(t)})"
   def evaluated(_), do: ""
 
@@ -89,7 +101,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
     do: "#{Enum.count(recs, & &1[:live?])} running"
 
   def health_fact(:trading_signal, {:ok, %{label: label} = r}, _now) when is_binary(label),
-    do: if(r[:source] == :last_session, do: "#{label} (last session)", else: label)
+    do: if(r[:source] in [:last_change, :last_session], do: "#{label} (last known)", else: label)
 
   def health_fact(
         :trading_risk,

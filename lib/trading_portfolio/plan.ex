@@ -256,15 +256,33 @@ defmodule TradingPortfolio.Plan do
           "may include versions already live",
       (paper_down = Enum.filter(@paper_apps, &MapSet.member?(down, &1))) != [] &&
         "paper sources down: #{Enum.join(paper_down, ", ")}; their versions are not screened",
-      match?({:ok, %{source: :last_session}}, Map.get(sources, :trading_signal)) &&
-        "no live regime label yet (trading_signal hasn't evaluated one this session): " <>
-          "using the last recorded session's label from #{regime_date}",
+      fallback_note(Map.get(sources, :trading_signal), regime_date),
       (match?(%Date{}, regime_date) and Date.diff(as_of, regime_date) > @stale_regime_days) &&
         "regime label is from session #{regime_date}, #{Date.diff(as_of, regime_date)} days " <>
           "before this snapshot: it may be stale"
     ]
     |> Enum.filter(&is_binary/1)
   end
+
+  @fallback_prefix "no live regime label yet"
+
+  @doc """
+  True for the warning that the morning label is a fallback. The page
+  drops it once the after-the-open check has a live label.
+  """
+  def fallback_note?(warning), do: String.starts_with?(warning, @fallback_prefix)
+
+  defp fallback_note({:ok, %{source: :last_change, label: label}}, date),
+    do:
+      "#{@fallback_prefix} (trading_signal hasn't evaluated one this session): " <>
+        "using #{label}, the label after its last change on #{date}"
+
+  defp fallback_note({:ok, %{source: :last_session}}, date),
+    do:
+      "#{@fallback_prefix} (trading_signal hasn't evaluated one this session): " <>
+        "using the last recorded session's label from #{date}"
+
+  defp fallback_note(_, _), do: nil
 
   defp regime_session_date(sources) do
     case Map.get(sources, :trading_signal) do

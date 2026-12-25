@@ -145,12 +145,14 @@ defmodule TradingPortfolio.Sources.Fetcher do
   end
 
   # The live label is nil until trading_signal has evaluated one (after
-  # hours, after a restart); fall back to the last recorded session's.
+  # hours, after a restart). Fall back to the label of its last label
+  # change, which follows the same buffered rule as the live label; only
+  # if that is missing, to the last session's closing label, which does not.
   defp do_fetch(:trading_signal) do
     with {:ok, raw} <- McpClient.call(:trading_signal, "get_current_regime") do
       case Normalize.current_regime(raw) do
         {:ok, regime} -> {:ok, regime}
-        {:error, _} -> last_session_regime()
+        {:error, _} -> last_known_regime()
       end
     end
   end
@@ -175,6 +177,22 @@ defmodule TradingPortfolio.Sources.Fetcher do
   end
 
   defp with_equity(nl), do: nl
+
+  defp last_known_regime do
+    case last_change_regime() do
+      {:ok, regime} -> {:ok, regime}
+      _ -> last_session_regime()
+    end
+  end
+
+  defp last_change_regime do
+    today = Date.utc_today()
+    args = %{from: Date.to_iso8601(Date.add(today, -30)), to: Date.to_iso8601(today)}
+
+    with {:ok, body} <- McpClient.call(:trading_signal, "list_regime_transitions", args) do
+      Normalize.last_change_regime(body)
+    end
+  end
 
   defp last_session_regime do
     today = Date.utc_today()

@@ -179,10 +179,37 @@ defmodule TradingPortfolio.Sources.FetcherTest do
   end
 
   describe "trading_signal" do
-    test "no live label yet: falls back to the last recorded session's label" do
+    test "no live label yet: uses the label after trading_signal's last change" do
       MCPStub.stub(fn
         "get_current_regime", _ ->
           {:json, %{"label" => nil}}
+
+        "list_regime_transitions", _ ->
+          {:json,
+           %{
+             "transitions" => [
+               %{"session_date" => "2026-12-18", "to_label" => "normal|up"},
+               %{"session_date" => "2026-12-23", "to_label" => "normal|up"}
+             ]
+           }}
+
+        "list_regime_sessions", _ ->
+          # The closing label differs from the buffered live label.
+          {:json,
+           %{"sessions" => [%{"session_date" => "2026-12-23", "regime_label" => "calm|up"}]}}
+      end)
+
+      assert {:ok, %{label: "normal|up", source: :last_change, session_date: ~D[2026-12-23]}} =
+               Fetcher.fetch(:trading_signal)
+    end
+
+    test "no live label and no label change: falls back to the last session's label" do
+      MCPStub.stub(fn
+        "get_current_regime", _ ->
+          {:json, %{"label" => nil}}
+
+        "list_regime_transitions", _ ->
+          {:json, %{"transitions" => []}}
 
         "list_regime_sessions", _ ->
           {:json,

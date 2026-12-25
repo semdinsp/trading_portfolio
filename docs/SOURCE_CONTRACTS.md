@@ -12,7 +12,7 @@ Tokens are rows in each app's own database, created on that app's
 | trading_options_sim | REST :4013 (set by `PORT`; dev.exs says 4008) | `GET /api/v1/versions?stage=`, `GET /api/v1/versions/:id/regime_edge` | `strategies:read` |
 | trading_pairs | REST :4009 | `GET /api/v1/strategies?stage=`, `GET /api/v1/versions/:id/regime_edge` | `api:read` |
 | trading_live | MCP :4007/mcp | `list_strategies`, `get_expectancy_by_regime_all`, `list_trades`, `get_allocation_state` | `mcp:read` |
-| trading_signal | MCP :4006/mcp | `get_current_regime` (`list_regime_sessions` allowlisted for phase 3) | `mcp:read` |
+| trading_signal | MCP :4006/mcp | `get_current_regime`; with no live label, `list_regime_transitions` (label after the last change), then `list_regime_sessions` (last closing label) | `mcp:read` |
 | trading_risk | MCP :4001/mcp | `get_pnl_now` (`get_net_liquidation_history` allowlisted) | `mcp:read` |
 
 trading_system, trading_pairs and trading_risk run on the old Mac mini
