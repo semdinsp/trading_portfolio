@@ -164,6 +164,12 @@ defmodule TradingPortfolio.Plan do
       fit: fit,
       paper_missing: paper_missing(rec, source, unresolved),
       today: today_trades(rec[:closes] || [], today, live_fills),
+      # Today split by fill type, whatever the fills toggle says: trading_live
+      # simulated fills (paper trading inside trading_live) and real fills.
+      today_by_fill: %{
+        simulated: today_trades(Enum.filter(rec[:closes] || [], & &1.simulated?), today, :all),
+        real: today_trades(rec[:closes] || [], today, :real)
+      },
       notes: notes
     }
   end

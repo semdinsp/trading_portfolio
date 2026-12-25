@@ -319,6 +319,19 @@ defmodule TradingPortfolio.PlanTest do
       later = Plan.build(Fixtures.sources([rec]), @regime, now: ~U[2026-12-01 15:00:00Z])
       assert [%{today: %{closes: 0, r: 0}}] = later.live
     end
+
+    test "today is also split into simulated and real fills, whatever the toggle says" do
+      [first | rest] = Fixtures.closes("t", 12, 0.5)
+      rec = %{Fixtures.live_record("t", 0.5) | closes: [%{first | simulated?: true} | rest]}
+      at = ~U[2026-10-01 22:00:00Z]
+
+      for fills <- [:all, :real] do
+        plan = Plan.build(Fixtures.sources([rec]), @regime, now: at, live_fills: fills)
+        [%{today_by_fill: %{simulated: sim, real: real}}] = plan.live
+        assert %{closes: 1, r: 0.5} = sim
+        assert %{closes: 1, r: 0.5} = real
+      end
+    end
   end
 
   describe "a running strategy with no paper record says why" do

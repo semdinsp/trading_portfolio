@@ -184,7 +184,18 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
                         <th class="text-left py-1 pr-3">Live</th>
                         <th class="text-left py-1 pr-3">Combined</th>
                         <th class="text-left py-1 pr-3">Regime fit</th>
-                        <th class="text-right py-1 pr-3">Today</th>
+                        <th
+                          class="text-right py-1 pr-3"
+                          title="today's closed trades on trading_live's simulated fills (paper trading inside trading_live)"
+                        >
+                          Today · paper
+                        </th>
+                        <th
+                          class="text-right py-1 pr-3"
+                          title="today's closed trades on real fills"
+                        >
+                          Today · live
+                        </th>
                         <th class="text-left py-1">Suggestion</th>
                       </tr>
                     </thead>
@@ -234,7 +245,12 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
                           <.tag :if={r.diverging?} color="warning">diverging</.tag>
                         </td>
                         <td class="py-2 pr-3"><.fit_cell row={r} regime={@plan.regime} /></td>
-                        <td class="py-2 pr-3 text-right"><.today_cell today={r.today} /></td>
+                        <td class="py-2 pr-3 text-right">
+                          <.today_cell today={r.today_by_fill.simulated} />
+                        </td>
+                        <td class="py-2 pr-3 text-right">
+                          <.today_cell today={r.today_by_fill.real} />
+                        </td>
                         <td class="py-2"><.action_badge action={r.action} /></td>
                       </tr>
                     </tbody>
