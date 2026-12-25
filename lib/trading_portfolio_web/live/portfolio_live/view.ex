@@ -56,6 +56,41 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
 
   def plan_warnings(plan, _check), do: plan.warnings
 
+  @doc """
+  The plan panel's title and a short status for its header, so a switched
+  or alternative plan is visible without reading the strip below.
+  Returns `{title, {color, text} | nil}`.
+  """
+  def plan_heading(view_regime, _check) when is_binary(view_regime),
+    do: {"Alternative plan", {"info", "not today's plan"}}
+
+  def plan_heading(_, %{status: "confirmed"} = c),
+    do: {"Today's plan", {"success", "confirmed#{at(c)}"}}
+
+  def plan_heading(_, %{status: "switched"} = c),
+    do:
+      {"Today's plan (switched)",
+       {"warning", "switched#{at(c)} · was #{c.morning_label || "no label"}"}}
+
+  def plan_heading(_, %{status: "unconfirmed"}),
+    do: {"Today's plan", {"warning", "unconfirmed"}}
+
+  def plan_heading(_, _), do: {"Today's plan", {"base-content", "morning label"}}
+
+  defp at(%{evaluated_at: %DateTime{} = t}),
+    do: " " <> (t |> TradingPortfolio.Market.ny() |> Calendar.strftime("%H:%M ET"))
+
+  defp at(_), do: ""
+
+  @doc """
+  Running strategies for the plan table: those that fit the plan's regime
+  first, then the ones running outside the plan (off-regime, unproven).
+  """
+  def plan_rows(plan), do: Enum.sort_by(running(plan), &(&1.fit != :fits))
+
+  @doc "True for a running strategy that is not part of the plan's regime."
+  def outside_plan?(row), do: row.fit != :fits
+
   def evaluated(%{evaluated_at: %DateTime{} = t}), do: " (evaluated #{ny_time(t)})"
   def evaluated(_), do: ""
 

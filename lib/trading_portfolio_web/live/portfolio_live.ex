@@ -275,6 +275,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
           />
 
           <PlanPanels.todays_plan
+            check={@check}
             label={@label}
             label_kind={@label_kind}
             label_status={@label_status}
@@ -302,7 +303,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
             preset_rows={@preset_rows}
           />
 
-          <PlanPanels.alternatives alternatives={@alternatives} />
+          <PlanPanels.alternatives alternatives={@alternatives} check={@check} />
 
           <PlanPanels.changes diff={@diff} label={@label} prev_run={@prev_run} />
 

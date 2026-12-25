@@ -204,6 +204,27 @@ defmodule TradingPortfolioWeb.PortfolioComponents do
     """
   end
 
+  @doc """
+  A boxed part of a panel, with its own header bar: groups a table and its
+  notes so it reads as one section of the panel it sits in.
+  """
+  attr :id, :string, default: nil
+  attr :title, :string, required: true
+  slot :aside
+  slot :inner_block, required: true
+
+  def subsection(assigns) do
+    ~H"""
+    <section id={@id} class="border border-base-300">
+      <header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 border-b border-base-300 bg-base-300/40">
+        <h3 class="text-xs uppercase tracking-wider text-base-content/80">{@title}</h3>
+        <div class="flex flex-wrap items-center gap-2">{render_slot(@aside)}</div>
+      </header>
+      <div class="p-3 space-y-3">{render_slot(@inner_block)}</div>
+    </section>
+    """
+  end
+
   @doc "A full-width strip: error for a missing or stale source, warning for a caveat."
   attr :kind, :atom, values: [:error, :warning, :info], required: true
   attr :id, :string, default: nil

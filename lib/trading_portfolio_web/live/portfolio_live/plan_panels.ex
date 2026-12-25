@@ -73,6 +73,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
     """
   end
 
+  attr :check, :any, default: nil
   attr :label, :any, required: true
   attr :label_kind, :any, required: true
   attr :label_status, :any, required: true
@@ -82,10 +83,16 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
   attr :view_regime, :any, required: true
 
   def todays_plan(assigns) do
+    {title, status} = plan_heading(assigns.view_regime, assigns.check)
+    assigns = assign(assigns, title: title, status: status)
+
     ~H"""
-    <.panel id="todays-plan" title="Today's plan" icon="hero-clipboard-document-check">
+    <.panel id="todays-plan" title={@title} icon="hero-clipboard-document-check">
       <:aside>
         <span class="font-data text-sm text-primary">{@label || "label unknown"}</span>
+        <span :if={@status} id="plan-status">
+          <.tag color={elem(@status, 0)}>{elem(@status, 1)}</.tag>
+        </span>
         <span class="font-data text-[11px] text-base-content/50">
           rules v{TradingPortfolio.Rules.version()}
         </span>
@@ -115,142 +122,156 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
           trading_signal gave no label. Every label's plan is under Alternatives by regime.
         </.answer>
       <% else %>
-        <div class="flex flex-wrap items-center gap-3">
-          <h3 class="text-xs uppercase tracking-wider text-base-content/70">
-            Running in trading_live
-          </h3>
-          <.segmented
-            id="live-fills-toggle"
-            event="live_fills"
-            value={@live_fills}
-            options={[{:all, "All fills"}, {:real, "Real fills"}]}
-          />
-          <span class="font-data text-[11px] text-base-content/50">
-            live levels from {if @live_fills == :all, do: "all fills", else: "real fills"}
-          </span>
-        </div>
+        <.subsection id="plan-running" title={"Running in trading_live · judged for #{@plan.regime}"}>
+          <:aside>
+            <.segmented
+              id="live-fills-toggle"
+              event="live_fills"
+              value={@live_fills}
+              options={[{:all, "All fills"}, {:real, "Real fills"}]}
+            />
+            <span class="font-data text-[11px] text-base-content/50">
+              live levels from {if @live_fills == :all, do: "all fills", else: "real fills"}
+            </span>
+          </:aside>
+          <%= cond do %>
+            <% is_nil(@plan.live) -> %>
+              <.answer heading="Live now: unknown" icon="hero-signal-slash">
+                trading_live is down, so what is running is unknown. No keep or pause suggestions.
+              </.answer>
+            <% running(@plan) == [] -> %>
+              <.answer heading="Nothing running in trading_live" />
+            <% true -> %>
+              <.running_summary plan={@plan} />
+              <p
+                :if={Enum.any?(running(@plan), &outside_plan?/1)}
+                id="outside-plan-legend"
+                class="flex items-center gap-2 font-data text-[11px] text-warning"
+              >
+                <span class="inline-block w-3 h-3 border-l-2 border-warning bg-warning/10"></span>
+                Highlighted: running in trading_live but not part of the plan for {@plan.regime} (off-regime or unproven). Listed after the strategies that fit.
+              </p>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs" id="live-table">
+                  <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
+                    <tr class="border-b border-base-300">
+                      <th class="text-left py-1 pr-3">Strategy</th>
+                      <th class="text-left py-1 pr-3">Paper</th>
+                      <th class="text-left py-1 pr-3">Live</th>
+                      <th class="text-left py-1 pr-3">Combined</th>
+                      <th class="text-left py-1 pr-3">Regime fit</th>
+                      <th class="text-right py-1 pr-3">Today</th>
+                      <th class="text-left py-1">Suggestion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr
+                      :for={r <- plan_rows(@plan)}
+                      id={"live-#{r.record.version_id}"}
+                      class={[
+                        "border-b border-base-300/60 align-top",
+                        outside_plan?(r) && "bg-warning/5 border-l-2 border-l-warning"
+                      ]}
+                      data-outside-plan={outside_plan?(r) && "true"}
+                    >
+                      <td class="py-2 pr-3">
+                        <.strategy
+                          name={r.record.name}
+                          app={:trading_live}
+                          version_id={r.record.version_id}
+                          mode={r.record[:mode]}
+                        />
+                        <div
+                          :for={n <- r.notes}
+                          class="font-data text-[11px] text-base-content/50 mt-1"
+                        >
+                          {n}
+                        </div>
+                      </td>
+                      <td class="py-2 pr-3">
+                        <.cell_summary cell={r.paper_cell} />
+                        <div
+                          :if={is_nil(r.paper_cell) and r.paper_missing}
+                          class="font-data text-[10px] text-base-content/50 max-w-56"
+                        >
+                          {r.paper_missing}
+                        </div>
+                      </td>
+                      <td class="py-2 pr-3">
+                        <.cell_summary cell={r.live_cell} danger={r.diverging?} />
+                        <div class="font-data text-[10px] text-base-content/40">
+                          {if @live_fills == :all, do: "all fills", else: "real fills"}
+                        </div>
+                      </td>
+                      <td class="py-2 pr-3">
+                        <span title="paper until live has the sample floor, then the more cautious of the two; a sign conflict caps at Thin; paper + / live - is never keep">
+                          <.level_badge level={r.level} />
+                        </span>
+                        <.tag :if={r.diverging?} color="warning">diverging</.tag>
+                      </td>
+                      <td class="py-2 pr-3"><.fit_cell row={r} regime={@plan.regime} /></td>
+                      <td class="py-2 pr-3 text-right"><.today_cell today={r.today} /></td>
+                      <td class="py-2"><.action_badge action={r.action} /></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <.answer
+                :if={@plan.changes == []}
+                heading={"No changes suggested for #{@plan.regime}"}
+              />
+          <% end %>
+        </.subsection>
 
-        <%= cond do %>
-          <% is_nil(@plan.live) -> %>
-            <.answer heading="Live now: unknown" icon="hero-signal-slash">
-              trading_live is down, so what is running is unknown. No keep or pause suggestions.
+        <.subsection id="plan-paper" title={"On paper · candidates and watch for #{@plan.regime}"}>
+          <:aside>
+            <span class="font-data text-[11px] text-base-content/50">
+              part of this plan: candidate = Strong in {@plan.regime}, watch = Leaning
+            </span>
+          </:aside>
+          <%= if @plan.candidates == [] do %>
+            <.answer heading={"No paper candidates for #{@plan.regime}"}>
+              No version on paper has Strong or Leaning evidence in this regime.
             </.answer>
-          <% running(@plan) == [] -> %>
-            <.answer heading="Nothing running in trading_live" />
-          <% true -> %>
-            <.running_summary plan={@plan} />
+          <% else %>
             <div class="overflow-x-auto">
-              <table class="w-full text-xs" id="live-table">
+              <table class="w-full text-xs" id="candidates-table">
                 <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
                   <tr class="border-b border-base-300">
                     <th class="text-left py-1 pr-3">Strategy</th>
-                    <th class="text-left py-1 pr-3">Paper</th>
-                    <th class="text-left py-1 pr-3">Live</th>
-                    <th class="text-left py-1 pr-3">Combined</th>
-                    <th class="text-left py-1 pr-3">Regime fit</th>
-                    <th class="text-right py-1 pr-3">Today</th>
+                    <th class="text-left py-1 pr-3">Regime evidence</th>
+                    <th class="text-left py-1 pr-3">Level</th>
                     <th class="text-left py-1">Suggestion</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr
-                    :for={r <- running(@plan)}
-                    id={"live-#{r.record.version_id}"}
+                    :for={r <- @plan.candidates}
+                    id={"paper-#{r.record.version_id}"}
                     class="border-b border-base-300/60 align-top"
                   >
                     <td class="py-2 pr-3">
                       <.strategy
                         name={r.record.name}
-                        app={:trading_live}
+                        app={r.record.app}
                         version_id={r.record.version_id}
-                        mode={r.record[:mode]}
                       />
-                      <div
-                        :for={n <- r.notes}
-                        class="font-data text-[11px] text-base-content/50 mt-1"
-                      >
-                        {n}
-                      </div>
                     </td>
-                    <td class="py-2 pr-3">
-                      <.cell_summary cell={r.paper_cell} />
-                      <div
-                        :if={is_nil(r.paper_cell) and r.paper_missing}
-                        class="font-data text-[10px] text-base-content/50 max-w-56"
-                      >
-                        {r.paper_missing}
-                      </div>
-                    </td>
-                    <td class="py-2 pr-3">
-                      <.cell_summary cell={r.live_cell} danger={r.diverging?} />
-                      <div class="font-data text-[10px] text-base-content/40">
-                        {if @live_fills == :all, do: "all fills", else: "real fills"}
-                      </div>
-                    </td>
-                    <td class="py-2 pr-3">
-                      <span title="paper until live has the sample floor, then the more cautious of the two; a sign conflict caps at Thin; paper + / live - is never keep">
-                        <.level_badge level={r.level} />
-                      </span>
-                      <.tag :if={r.diverging?} color="warning">diverging</.tag>
-                    </td>
-                    <td class="py-2 pr-3"><.fit_cell row={r} regime={@plan.regime} /></td>
-                    <td class="py-2 pr-3 text-right"><.today_cell today={r.today} /></td>
+                    <td class="py-2 pr-3"><.cell_summary cell={r.cell} /></td>
+                    <td class="py-2 pr-3"><.level_badge level={r.level} /></td>
                     <td class="py-2"><.action_badge action={r.action} /></td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <.answer
-              :if={@plan.changes == []}
-              heading={"No changes suggested for #{@plan.regime}"}
-            />
-        <% end %>
+          <% end %>
 
-        <h3 class="text-xs uppercase tracking-wider text-base-content/70 pt-2">
-          On paper: candidates and watch
-        </h3>
-        <%= if @plan.candidates == [] do %>
-          <.answer heading={"No paper candidates for #{@plan.regime}"}>
-            No version on paper has Strong or Leaning evidence in this regime.
-          </.answer>
-        <% else %>
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs" id="candidates-table">
-              <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
-                <tr class="border-b border-base-300">
-                  <th class="text-left py-1 pr-3">Strategy</th>
-                  <th class="text-left py-1 pr-3">Regime evidence</th>
-                  <th class="text-left py-1 pr-3">Level</th>
-                  <th class="text-left py-1">Suggestion</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  :for={r <- @plan.candidates}
-                  id={"paper-#{r.record.version_id}"}
-                  class="border-b border-base-300/60 align-top"
-                >
-                  <td class="py-2 pr-3">
-                    <.strategy
-                      name={r.record.name}
-                      app={r.record.app}
-                      version_id={r.record.version_id}
-                    />
-                  </td>
-                  <td class="py-2 pr-3"><.cell_summary cell={r.cell} /></td>
-                  <td class="py-2 pr-3"><.level_badge level={r.level} /></td>
-                  <td class="py-2"><.action_badge action={r.action} /></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        <% end %>
-
-        <p class="font-data text-[11px] text-base-content/50" id="screening">
-          Screened {@plan.screening.versions_screened} versions
-          ({@plan.screening.cells_screened} regime cells); {@plan.screening.cells_with_full_sample} have a full sample, of which
-          about {@plan.screening.could_pass_by_luck} could pass by luck. {@plan.not_listed} paper versions not listed (Thin or Negative).
-        </p>
+          <p class="font-data text-[11px] text-base-content/50" id="screening">
+            Screened {@plan.screening.versions_screened} versions
+            ({@plan.screening.cells_screened} regime cells); {@plan.screening.cells_with_full_sample} have a full sample, of which
+            about {@plan.screening.could_pass_by_luck} could pass by luck. {@plan.not_listed} paper versions not listed (Thin or Negative).
+          </p>
+        </.subsection>
       <% end %>
     </.panel>
     """
@@ -258,12 +279,19 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
 
   attr :alternatives, :any, required: true
 
+  attr :check, :any, default: nil
+
   def alternatives(assigns) do
     ~H"""
     <.panel id="alternatives" title="Alternatives by regime" icon="hero-arrows-right-left">
       <:aside>
-        <span class="font-data text-[11px] text-base-content/50">
-          today's label isn't known before the open
+        <span id="alternatives-today" class="font-data text-[11px] text-base-content/50">
+          <%= case @check do %>
+            <% %{status: s, label: l} when s in ["confirmed", "switched"] -> %>
+              today is <span class="text-primary">{l}</span> ({s} after the open)
+            <% _ -> %>
+              today's label is confirmed after the open
+          <% end %>
         </span>
       </:aside>
       <div class="overflow-x-auto">

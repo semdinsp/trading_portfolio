@@ -234,6 +234,9 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     plan = view |> element("#todays-plan") |> render()
     assert plan =~ "stressed|down"
     assert plan =~ "switched after the open"
+    assert plan =~ "Today&#39;s plan (switched)"
+    assert view |> element("#plan-status") |> render() =~ "was normal|up"
+    assert view |> element("#alternatives-today") |> render() =~ "switched after the open"
   end
 
   test "any alternative can be viewed, clearly marked, and switched back", %{conn: conn} do
@@ -242,6 +245,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
 
     html = view |> element("#alt-calm\\|up button", "view plan") |> render_click()
     assert html =~ "Viewing the alternative for calm|up"
+    assert view |> element("#todays-plan > header") |> render() =~ "Alternative plan"
 
     html = view |> element("#viewing-alternative button") |> render_click()
     refute html =~ "Viewing the alternative"
