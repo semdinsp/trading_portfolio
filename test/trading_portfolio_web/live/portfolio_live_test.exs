@@ -112,7 +112,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
 
     assert view |> element("#running-summary") |> render() =~ "fit normal|up"
     row = view |> element("#live-#{@id}") |> render()
-    assert row =~ "fits today"
+    assert row =~ "fits plan"
     assert row =~ "for normal|up"
   end
 
@@ -245,10 +245,14 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
 
     html = view |> element("#alt-calm\\|up button", "view plan") |> render_click()
     assert html =~ "Viewing the alternative for calm|up"
-    assert view |> element("#todays-plan > header") |> render() =~ "Alternative plan"
+    assert view |> element("#todays-plan > header") |> render() =~ "Alternative plan: calm|up"
+    assert view |> element("#plan-frame-label") |> render() =~ "Alternative plan: calm|up"
+    assert has_element?(view, "#plan-frame[data-plan=alternative]")
 
     html = view |> element("#viewing-alternative button") |> render_click()
     refute html =~ "Viewing the alternative"
+    assert view |> element("#plan-frame-label") |> render() =~ "Today&#39;s plan:"
+    assert has_element?(view, "#plan-frame[data-plan=today]")
   end
 
   test "changes since yesterday compare with the previous session's snapshot", %{conn: conn} do

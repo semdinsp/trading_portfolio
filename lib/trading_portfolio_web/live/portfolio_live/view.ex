@@ -62,7 +62,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
   Returns `{title, {color, text} | nil}`.
   """
   def plan_heading(view_regime, _check) when is_binary(view_regime),
-    do: {"Alternative plan", {"info", "not today's plan"}}
+    do: {"Alternative plan: #{view_regime}", {"info", "not today's plan"}}
 
   def plan_heading(_, %{status: "confirmed"} = c),
     do: {"Today's plan", {"success", "confirmed#{at(c)}"}}

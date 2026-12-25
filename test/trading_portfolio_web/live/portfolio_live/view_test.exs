@@ -75,7 +75,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.ViewTest do
     t = ~U[2026-12-24 14:30:00Z]
 
     assert View.plan_heading("stressed|down", %{status: "confirmed"}) ==
-             {"Alternative plan", {"info", "not today's plan"}}
+             {"Alternative plan: stressed|down", {"info", "not today's plan"}}
 
     assert View.plan_heading(nil, %{status: "confirmed", evaluated_at: t}) ==
              {"Today's plan", {"success", "confirmed 09:30 ET"}}
