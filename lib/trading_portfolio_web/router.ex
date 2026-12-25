@@ -15,6 +15,7 @@ defmodule TradingPortfolioWeb.Router do
 
     live "/", PortfolioLive
     get "/rules", PageController, :home
+    live "/settings", SettingsLive
   end
 
   # Unauthenticated on purpose, like every sibling: AppStatus.Plug serves

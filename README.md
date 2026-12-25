@@ -146,3 +146,8 @@ results), `get_track_record` (the verdict, totals and each session's result).
 claude mcp add --transport http trading-portfolio http://localhost:4011/mcp \
   --header "Authorization: Bearer <token>"
 ```
+
+Every `/mcp` call needs a Bearer token with `mcp:read`; without one the server
+answers 401. Create tokens at **Settings** (`/settings`): a new token is copied
+to the clipboard and shown once, and can be revoked there. Only its SHA-256
+hash is stored. `mix portfolio.token` does the same from the shell.
