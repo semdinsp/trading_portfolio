@@ -78,6 +78,7 @@ defmodule TradingPortfolioWeb.Layouts do
 
   @nav [
     {"/", "hero-clipboard-document-check", "Plan"},
+    {"/performance", "hero-chart-bar", "Performance"},
     {"/rules", "hero-scale", "Rules"},
     {"/settings", "hero-cog-6-tooth", "Settings"}
   ]

@@ -14,6 +14,7 @@ defmodule TradingPortfolioWeb.Router do
     pipe_through :browser
 
     live "/", PortfolioLive
+    live "/performance", PerformanceLive
     get "/rules", PageController, :home
     live "/settings", SettingsLive
   end

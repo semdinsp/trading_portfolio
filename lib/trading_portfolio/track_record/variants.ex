@@ -47,6 +47,9 @@ defmodule TradingPortfolio.TrackRecord.Variants do
     %{key: :nothing, name: "Nothing on", rule: "no strategies"}
   ]
 
+  @doc "Every variant: `%{key, name, rule}`, in board order before ranking."
+  def list, do: @variants
+
   @doc """
   The strategies each variant switches on, from a stored plan's JSON:
   `%{key => MapSet.t() | nil}`; nil when the plan lacks what the rule
