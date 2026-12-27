@@ -30,7 +30,12 @@ defmodule TradingPortfolio.Performance do
 
   @window_days 30
 
+  @regimes for vol <- ~w(calm normal stressed), trend <- ~w(up chop down), do: "#{vol}|#{trend}"
+
   def window_days, do: @window_days
+
+  @doc "The 9 regime labels, calm to stressed, each up, chop, down."
+  def regimes, do: @regimes
 
   @doc """
   The plans in display order: `%{key, name, rule}`.
@@ -68,10 +73,12 @@ defmodule TradingPortfolio.Performance do
 
   @doc """
   Pure part. `sessions` is `[{plan_json, regime_label, result}]`. Returns
-  `%{plans, last_30, all_time, rows, not_counted, since}`:
+  `%{plans, last_30, all_time, by_regime, rows, not_counted, since}`:
 
   - `last_30` / `all_time`: `%{key => stats}` with `sessions`, `total`,
     `per_session`, `wins` (sessions above 0), `best`, `worst`;
+  - `by_regime`: all time, `%{regime_label => %{key => stats}}`, each
+    session filed under the label its plan was made for;
   - `rows`: counted sessions in the last 30 days, newest first, each with
     `session_date`, `regime_label`, `trades` and `values` (`%{key => usd | nil}`).
   """
@@ -95,6 +102,8 @@ defmodule TradingPortfolio.Performance do
       plans: plans(),
       last_30: stats(recent),
       all_time: stats(scored),
+      by_regime:
+        scored |> Enum.group_by(& &1.regime_label) |> Map.new(fn {l, rs} -> {l, stats(rs)} end),
       rows: recent,
       not_counted: Enum.count(sessions, fn {_, _, r} -> !r.counted end),
       since: since

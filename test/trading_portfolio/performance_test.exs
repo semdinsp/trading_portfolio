@@ -50,6 +50,10 @@ defmodule TradingPortfolio.PerformanceTest do
              perf.last_30.plan
 
     assert %{sessions: 3, total: 40.0} = perf.all_time.plan
+
+    assert %{sessions: 1, total: 50.0} = perf.by_regime["normal|up"].plan
+    assert %{sessions: 2, total: -10.0, per_session: -5.0} = perf.by_regime["calm|up"].plan
+    refute Map.has_key?(perf.by_regime, "stressed|down")
     assert perf.last_30.actual.total == -30.0
   end
 
