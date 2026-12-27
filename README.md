@@ -26,7 +26,7 @@ join the cluster. After boot, `TradingPortfolio.HubLink` connects to the hub
 reports `node_alive`, `hub_node` and `hub_connected`. Check with
 `epmd -names` (should list `trading_portfolio`).
 
-The plan page is at http://localhost:4011/ (rules at `/rules`).
+The plan page is at http://localhost:4011/ (rules at `/rules`). `/performance` compares every plan (the stored plan, what was actually live, everything eligible, and each plan variant) over the last 30 days and all time, with one row per session.
 
 If the page renders unstyled (Times font, white background),
 `/assets/css/app.css` was never built: macOS kills the Tailwind 4.3.0
