@@ -7,7 +7,7 @@ defmodule TradingPortfolioWeb.PerformanceLive do
 
   import TradingPortfolioWeb.PortfolioComponents
 
-  alias TradingPortfolio.{Performance, Schedule, TrackRecord}
+  alias TradingPortfolio.{Performance, Schedule, Snapshots, TrackRecord}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -17,6 +17,7 @@ defmodule TradingPortfolioWeb.PerformanceLive do
      assign(socket,
        page_title: "Performance",
        perf: Performance.load(today),
+       current_regime: current_regime(),
        needed: TrackRecord.sessions_needed()
      )}
   end
@@ -54,6 +55,20 @@ defmodule TradingPortfolioWeb.PerformanceLive do
               stats={@perf.all_time}
             />
           </div>
+        </.panel>
+
+        <.panel id="performance-by-regime" title="By regime" icon="hero-squares-2x2">
+          <:aside>
+            <span class="font-data text-[11px] text-base-content/50">
+              all time · average $ per session (sessions) · filed under the label each plan was made for
+            </span>
+          </:aside>
+          <.regime_matrix
+            plans={@perf.plans}
+            by_regime={@perf.by_regime}
+            all={@perf.all_time}
+            current={@current_regime}
+          />
         </.panel>
 
         <.panel id="performance-sessions" title="Each session" icon="hero-calendar-days">
@@ -168,6 +183,96 @@ defmodule TradingPortfolioWeb.PerformanceLive do
       </div>
     </.subsection>
     """
+  end
+
+  attr :plans, :list, required: true
+  attr :by_regime, :map, required: true
+  attr :all, :map, required: true
+  attr :current, :string, default: nil
+
+  # Plans down, regimes across (like trading_live's expectancy by regime).
+  defp regime_matrix(assigns) do
+    assigns = assign(assigns, cells: Performance.regimes())
+
+    ~H"""
+    <div class="overflow-x-auto">
+      <table class="font-data text-[11px] w-full" id="perf-regimes">
+        <thead>
+          <tr class="text-base-content/50 uppercase tracking-wide">
+            <th class="text-left pr-3 py-1" rowspan="2">Plan</th>
+            <th
+              :for={vol <- ~w(calm normal stressed)}
+              colspan="3"
+              class="text-center border-l border-base-300"
+            >
+              {vol}
+            </th>
+            <th class="text-center border-l border-base-300" rowspan="2">overall</th>
+          </tr>
+          <tr class="text-base-content/50 uppercase tracking-wide">
+            <th
+              :for={cell <- @cells}
+              id={"perf-regime-head-#{String.replace(cell, "|", "-")}"}
+              class={[
+                "text-center px-1",
+                String.ends_with?(cell, "|up") && "border-l border-base-300",
+                cell == @current && "bg-primary/20 text-primary"
+              ]}
+              title={if cell == @current, do: "today's label", else: cell}
+            >
+              {cell |> String.split("|") |> List.last()}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            :for={p <- @plans}
+            id={"perf-regime-row-#{key_id(p.key)}"}
+            class="border-t border-base-300/50"
+          >
+            <td class="pr-3 py-1 whitespace-nowrap font-sans text-xs">{p.name}</td>
+            <td
+              :for={cell <- @cells}
+              class={[
+                "text-center px-1 py-1 tabular-nums",
+                String.ends_with?(cell, "|up") && "border-l border-base-300",
+                cell == @current && "border-x border-primary/30"
+              ]}
+            >
+              <.regime_cell stats={@by_regime[cell] && @by_regime[cell][p.key]} />
+            </td>
+            <td class="text-center px-1 py-1 tabular-nums border-l border-base-300">
+              <.regime_cell stats={@all[p.key]} />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  attr :stats, :map, default: nil
+
+  defp regime_cell(%{stats: %{sessions: n}} = assigns) when n > 0 do
+    ~H"""
+    <span title={"total #{TradingPortfolio.Format.usd2(@stats.total)} · #{@stats.wins} of #{@stats.sessions} sessions up"}>
+      <.signed value={@stats.per_session} format={:usd2} />
+      <span class="text-base-content/40">({@stats.sessions})</span>
+    </span>
+    """
+  end
+
+  defp regime_cell(assigns) do
+    ~H"""
+    <span class="text-base-content/30">·</span>
+    """
+  end
+
+  defp current_regime do
+    case Snapshots.latest() do
+      %{regime_label: label} -> label
+      _ -> nil
+    end
   end
 
   defp key_id({:variant, k}), do: "variant-#{k}"

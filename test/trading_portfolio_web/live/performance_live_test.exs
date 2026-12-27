@@ -12,6 +12,8 @@ defmodule TradingPortfolioWeb.PerformanceLiveTest do
     assert has_element?(view, "#perf-all-time-plan")
     assert has_element?(view, "#perf-all-time-variant-strong_today")
     assert has_element?(view, "#perf-empty")
+    assert has_element?(view, "#perf-regimes #perf-regime-head-stressed-down")
+    assert has_element?(view, "#perf-regime-row-variant-strong_today")
     assert html =~ ~s(href="/performance")
   end
 end
