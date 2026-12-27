@@ -1,7 +1,7 @@
 defmodule TradingPortfolio.MCP.Tools.GetRules do
   @moduledoc """
-  The eligibility rules in force: version, fingerprint, every threshold,
-  and the action table (live/paper × level). Requires `mcp:read`.
+  The eligibility rules in force: version, fingerprint, every threshold
+  with a plain-language description, and the action table (live/paper × level). Requires `mcp:read`.
   """
   use Anubis.Server.Component, type: :tool, scopes: ["mcp:read"]
 
@@ -21,6 +21,7 @@ defmodule TradingPortfolio.MCP.Tools.GetRules do
          version: Rules.version(),
          fingerprint: Rules.fingerprint(),
          params: Rules.params(),
+         descriptions: Rules.descriptions(),
          actions: %{
            live_now: Map.new(levels, &{&1, Rules.action(:live, &1)}),
            on_paper: Map.new(levels, &{&1, Rules.action(:paper, &1)})

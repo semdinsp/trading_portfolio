@@ -1,5 +1,5 @@
 <Layouts.app flash={@flash}>
-  <section class="border border-base-300 bg-base-200">
+  <section class="border border-base-300 bg-base-200" id="rules">
     <header class="flex items-center gap-2 px-4 py-2 bg-base-300 border-b border-base-300">
       <.icon name="hero-scale" class="h-4 w-4 text-primary" />
       <h1 class="text-sm uppercase tracking-wider">Eligibility rules</h1>
@@ -10,13 +10,53 @@
     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-px bg-base-300">
       <div
         :for={{k, v} <- Enum.sort(TradingPortfolio.Rules.params())}
-        class="bg-base-200 px-4 py-2"
+        id={"rule-#{k}"}
+        class="bg-base-200 px-4 py-2 space-y-1"
       >
-        <dt class="text-[11px] uppercase tracking-wide text-base-content/60">{k}</dt>
-        <dd class="font-data text-sm">{inspect(v)}</dd>
+        <dt class="flex items-baseline gap-3">
+          <span class="text-[11px] uppercase tracking-wide text-base-content/60">{k}</span>
+          <span class="ml-auto font-data text-sm">{rule_value(v)}</span>
+        </dt>
+        <dd class="text-xs text-base-content/70">
+          {TradingPortfolio.Rules.descriptions()[k]}
+        </dd>
       </div>
     </dl>
   </section>
+
+  <section class="mt-6 border border-base-300 bg-base-200" id="rules-actions">
+    <header class="flex items-center gap-2 px-4 py-2 bg-base-300 border-b border-base-300">
+      <.icon name="hero-table-cells" class="h-4 w-4 text-primary" />
+      <h2 class="text-sm uppercase tracking-wider">Suggestion by level</h2>
+    </header>
+    <div class="overflow-x-auto px-4 py-2">
+      <table class="w-full text-xs">
+        <thead class="text-[11px] uppercase tracking-wide text-base-content/50">
+          <tr class="border-b border-base-300">
+            <th class="text-left py-1 pr-3"></th>
+            <th :for={l <- ~w(strong leaning thin negative)a} class="text-left py-1 pr-3">{l}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            :for={{where, label} <- [live: "Running in trading_live", paper: "On paper"]}
+            class="border-b border-base-300/60"
+          >
+            <td class="py-1.5 pr-3">{label}</td>
+            <td :for={l <- ~w(strong leaning thin negative)a} class="py-1.5 pr-3 font-data">
+              {action_label(TradingPortfolio.Rules.action(where, l))}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="px-4 pb-3 text-xs text-base-content/60">
+      Strong: the lower confidence bound is above 0 and the blended mean is positive. Leaning:
+      the blended mean is positive but the bound is not. Negative: the blended mean is 0 or
+      below. Thin: fewer closes or sessions than the floor above.
+    </p>
+  </section>
+
   <p class="mt-6 font-data text-xs text-base-content/50">
     The plan itself is on the Plan page; the same data is available read-only over MCP at /mcp.
   </p>

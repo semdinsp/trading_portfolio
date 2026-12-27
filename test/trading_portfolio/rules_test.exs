@@ -7,8 +7,8 @@ defmodule TradingPortfolio.RulesTest do
   # Rules.version/0 and update both pins together: stored plans name the
   # version that produced them.
   test "rules are pinned to their version" do
-    assert Rules.version() == "2026-12-21.3"
-    assert Rules.fingerprint() == "b12b5ba341f85ae7"
+    assert Rules.version() == "2026-12-26.1"
+    assert Rules.fingerprint() == "cea4b9fd05e7bc91"
   end
 
   test "the action table" do
@@ -20,6 +20,10 @@ defmodule TradingPortfolio.RulesTest do
     assert Rules.action(:paper, :leaning) == :watch
     assert Rules.action(:paper, :thin) == nil
     assert Rules.action(:paper, :negative) == nil
+  end
+
+  test "every threshold has a description" do
+    assert Enum.sort(Map.keys(Rules.descriptions())) == Enum.sort(Map.keys(Rules.params()))
   end
 
   test "discovery is never screened" do

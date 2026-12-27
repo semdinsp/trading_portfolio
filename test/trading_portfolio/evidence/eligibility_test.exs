@@ -86,20 +86,20 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
     end
   end
 
-  describe "shrinkage" do
+  describe "blending" do
     test "regime mean is pulled toward the overall session mean with weight 10" do
-      assert Eligibility.shrink(1.0, 10, 0.0, 10) == 0.5
-      assert Eligibility.shrink(2.0, 30, 0.0, 10) == 1.5
+      assert Eligibility.blend(1.0, 10, 0.0, 10) == 0.5
+      assert Eligibility.blend(2.0, 30, 0.0, 10) == 1.5
     end
 
-    test "a strong regime inside a negative version shrinks toward the negative overall" do
+    test "a strong regime inside a negative version blends toward the negative overall" do
       good = closes(10, 2, fn _, _ -> 0.2 end)
 
       bad =
         closes(30, 2, fn _, _ -> -0.5 end, regime: "stressed|down", start: ~D[2026-08-01])
 
       cell = Eligibility.from_closes(good ++ bad)[@regime]
-      # overall = (10*0.2 + 30*-0.5)/40 = -0.325; shrunk = (10*0.2 + 10*-0.325)/20
+      # overall = (10*0.2 + 30*-0.5)/40 = -0.325; blended = (10*0.2 + 10*-0.325)/20
       assert_in_delta cell.overall_mean, -0.325, 1.0e-9
       assert_in_delta cell.blended_mean, -0.0625, 1.0e-9
       assert cell.level == :negative
@@ -180,14 +180,14 @@ defmodule TradingPortfolio.Evidence.EligibilityTest do
   end
 
   describe "cross_check/2" do
-    defp cell(app, closes, shrunk) do
+    defp cell(app, closes, blended) do
       %Cell{
         app: app,
         version_id: "v",
         regime: @regime,
         closes: closes,
         sessions: 12,
-        blended_mean: shrunk,
+        blended_mean: blended,
         level: :strong,
         reasons: []
       }

@@ -69,7 +69,7 @@ defmodule TradingPortfolioWeb.MCPIntegrationTest do
     for t <- ~w(get_rules get_source_health get_plan get_capital_plan get_track_record),
         do: assert(tools =~ t)
 
-    assert call(raw, session, "get_rules") =~ "2026-12-21.3"
+    assert call(raw, session, "get_rules") =~ "2026-12-26.1"
     assert call(raw, session, "get_source_health") =~ "no snapshot yet"
   end
 

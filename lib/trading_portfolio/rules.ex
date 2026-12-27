@@ -10,16 +10,17 @@ defmodule TradingPortfolio.Rules do
   page: "no changes" and "nothing fits" are normal answers.
   """
 
-  @version "2026-12-21.3"
+  @version "2026-12-26.1"
 
   @params %{
     # A cell (version x entry regime) needs both before it can be anything
     # other than Thin.
     min_closes: 20,
     min_sessions: 10,
-    # Shrink each regime mean toward the version's overall session mean as
-    # if the overall mean were worth this many sessions.
-    shrink_prior_sessions: 10,
+    # Blend each regime mean with the version's overall session mean, as
+    # if the overall mean were worth this many sessions. (Called
+    # shrink_prior_sessions before rules v2026-12-26.1; same value.)
+    blend_prior_sessions: 10,
     # lcb95_adjusted: one-sided bound at alpha, Bonferroni-corrected over
     # the record's labelled regimes that meet the floor (trading_system's
     # regime_edge definition, so paper and live figures are one statistic).
@@ -43,6 +44,32 @@ defmodule TradingPortfolio.Rules do
     # sign-conflict cap (Thin) applies as well.
     divergence_min_live_closes: 5
   }
+
+  @descriptions %{
+    min_closes: "Closed trades a strategy needs in a regime before it can be anything but Thin.",
+    min_sessions:
+      "Sessions with a close a strategy needs in a regime before it can be anything but Thin.",
+    blend_prior_sessions:
+      "The blended mean mixes a regime's mean with the strategy's mean across all regimes. " <>
+        "The overall mean counts as this many sessions, so a regime with few sessions leans on the overall mean.",
+    lcb_alpha:
+      "Significance level for the lower confidence bound (0.05 = 95% one-sided). Strong needs the bound above 0.",
+    lcb_correction:
+      "The bound is widened for the number of regimes tested (Bonferroni), the same way trading_system computes it.",
+    fragility_drop_best:
+      "Marked fragile when the blended mean turns negative without this many best sessions.",
+    paper_stages: "Paper stages that are screened for candidates and watch. Discovery never is.",
+    sign_conflict_min_closes:
+      "When paper and trading_live disagree on sign, each with at least this many closes in the regime, the strategy is capped at Thin.",
+    entry_labels_live_from:
+      "Regime labels before this date were filled in from the session's closing label, not seen at entry. " <>
+        "Evidence whose window starts earlier is capped at Thin.",
+    divergence_min_live_closes:
+      "Paper positive but live negative in the regime, with at least this many live closes: shown as diverging and never 'keep'."
+  }
+
+  @doc "A plain-language description of each threshold, for the rules page and MCP."
+  def descriptions, do: @descriptions
 
   @doc "The rules version stored with every suggestion."
   def version, do: @version

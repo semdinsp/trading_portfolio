@@ -29,7 +29,7 @@ defmodule TradingPortfolio.Evidence.Eligibility do
      paper apps report.
   4. Blended mean (called `blended_mean` in code and JSON):
      `(n * regime + k0 * overall) / (n + k0)`, n = sessions in
-     the regime, k0 = `:shrink_prior_sessions`.
+     the regime, k0 = `:blend_prior_sessions`.
   5. Level, for a cell with at least `:min_closes` and `:min_sessions`:
      Strong if `lcb95_adjusted > 0` (and the blended mean is > 0), Leaning
      if the blended mean is > 0, otherwise Negative. Anything less is Thin.
@@ -236,12 +236,12 @@ defmodule TradingPortfolio.Evidence.Eligibility do
   # --- classification -------------------------------------------------
 
   @doc """
-  Shrink, then level. Shared by both paths.
+  Blend, then level. Shared by both paths.
   """
   @spec classify(Cell.t()) :: Cell.t()
   def classify(%Cell{} = cell) do
-    k0 = Rules.get(:shrink_prior_sessions)
-    blended = shrink(cell.regime_mean, cell.sessions, cell.overall_mean, k0)
+    k0 = Rules.get(:blend_prior_sessions)
+    blended = blend(cell.regime_mean, cell.sessions, cell.overall_mean, k0)
     cell = %{cell | blended_mean: blended}
 
     {level, reasons} =
@@ -354,9 +354,9 @@ defmodule TradingPortfolio.Evidence.Eligibility do
   end
 
   @doc false
-  def shrink(nil, _n, overall, _k), do: overall
-  def shrink(_regime, _n, nil, _k), do: nil
-  def shrink(regime, n, overall, k), do: (n * regime + k * overall) / (n + k)
+  def blend(nil, _n, overall, _k), do: overall
+  def blend(_regime, _n, nil, _k), do: nil
+  def blend(regime, n, overall, k), do: (n * regime + k * overall) / (n + k)
 
   defp without_best(by_session, overall) do
     drop = Rules.get(:fragility_drop_best)
@@ -368,11 +368,11 @@ defmodule TradingPortfolio.Evidence.Eligibility do
     else
       overall_rest = overall |> Map.drop(Map.keys(best)) |> Map.values()
 
-      shrink(
+      blend(
         mean(Map.values(rest)),
         map_size(rest),
         mean(overall_rest),
-        Rules.get(:shrink_prior_sessions)
+        Rules.get(:blend_prior_sessions)
       )
     end
   end
