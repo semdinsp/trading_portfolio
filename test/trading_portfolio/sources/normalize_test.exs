@@ -117,7 +117,7 @@ defmodule TradingPortfolio.Sources.NormalizeTest do
     assert report.r_unit == :premium_at_risk
 
     cell = Eligibility.from_report(report)["normal|up"]
-    # shrunk = (16*0.25 + 10*0.1)/26 > 0, bound <= 0
+    # blended = (16*0.25 + 10*0.1)/26 > 0, bound <= 0
     assert cell.level == :leaning
     assert cell.fragile? == :unknown
   end

@@ -33,7 +33,7 @@ capital view's overlap replay can't be computed yet (see
    bound as reported, and computes the identical statistic from
    trading_live's trades (`Eligibility.z_adjusted/1`, rounded the same way
    as `Trading.regime_edge_z/1`). The bound is on the *raw* regime mean;
-   shrinkage applies to the mean used for Leaning/Negative and for dollars.
+   blending applies to the mean used for Leaning/Negative and for dollars.
    Strong also requires the blended mean to be > 0.
 2. **The floor is per cell** (version × entry regime): 20 closes and 10
    sessions *in that regime*. A version can be Strong in one regime and

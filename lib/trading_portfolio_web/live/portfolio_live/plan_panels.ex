@@ -564,7 +564,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         {@cell.closes} closes / {@cell.sessions} sessions ·
         <span title="average net R per session in this regime">mean</span>
         <.signed value={@cell.regime_mean} force={if @danger, do: "error"} /> ·
-        <span title={"this regime's mean blended with the strategy's mean across all regimes, weighted by sessions: #{TradingPortfolio.Rules.get(:shrink_prior_sessions)} sessions here count as much as the overall mean"}>
+        <span title={"this regime's mean blended with the strategy's mean across all regimes, weighted by sessions: #{TradingPortfolio.Rules.get(:blend_prior_sessions)} sessions here count as much as the overall mean"}>
           blended
         </span>
         <.signed value={@cell.blended_mean} force={if @danger, do: "error"} /> · lcb

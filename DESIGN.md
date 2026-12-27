@@ -114,6 +114,8 @@ sizes and risk budgets are not returns and stay uncoloured.
   is "blended", and so is the code (`blended_mean`) and the MCP JSON
   (`blended_mean_r` in both `get_plan` and `get_capital_plan`; until
   2026-12-23 these were `shrunk_mean_r` and `expected_r`).
+  The weight of the overall mean is the rule `blend_prior_sessions`
+  (10; named `shrink_prior_sessions` before rules v2026-12-26.1).
 - **E(R)**: the blended mean, shown in the capital view as the expected
   R per trade.
 
