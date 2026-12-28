@@ -19,6 +19,7 @@ defmodule TradingPortfolio.Schedule do
   - `post_close/1` (16:15): snapshot every source again, then measure and
     store the result of every earlier session's stored plan
     (`TradingPortfolio.TrackRecord`).
+  - `check_now/1` (the page's button, any time): snapshot every source.
   - A `switched` check also sends an alert.
 
   Nothing here writes to another app: the only calls out are the
@@ -36,6 +37,10 @@ defmodule TradingPortfolio.Schedule do
   @tz TradingPortfolio.Market.tz()
   @open TradingPortfolio.Market.open()
   @close ~T[16:00:00]
+  @pre_open_at ~T[08:45:00]
+  @first_intraday ~T[09:45:00]
+  @intraday_minutes 15
+  @post_close_at ~T[16:15:00]
   @confirm_deadline ~T[09:45:00]
   @topic "portfolio:updates"
 
@@ -103,6 +108,45 @@ defmodule TradingPortfolio.Schedule do
     end
   end
 
+  @doc "On request, any day: snapshot every source."
+  def check_now(opts \\ []) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    fetch_all = Keyword.get(opts, :fetch_all, &Fetcher.fetch_all/0)
+    record(fetch_all, "manual", now)
+  end
+
+  @doc """
+  Queue `check_now/1`. `:started`, `:running` when one is already on its
+  way, or `:too_soon` when one finished within the worker's period.
+  """
+  def request_check do
+    case Oban.insert(TradingPortfolio.Workers.CheckNow.new(%{})) do
+      {:ok, %{conflict?: true, state: "completed"}} -> :too_soon
+      {:ok, %{conflict?: true}} -> :running
+      {:ok, _job} -> :started
+    end
+  end
+
+  @doc "When the next scheduled snapshot after `now` is due (the crontab's times)."
+  def next_snapshot(%DateTime{} = now) do
+    today = session_date(now)
+
+    0..10
+    |> Stream.map(&Date.add(today, &1))
+    |> Stream.filter(&trading_day?/1)
+    |> Stream.flat_map(&snapshot_times/1)
+    |> Enum.find(&(DateTime.compare(&1, now) == :gt))
+  end
+
+  defp snapshot_times(date) do
+    intraday =
+      @first_intraday
+      |> Stream.iterate(&Time.add(&1, @intraday_minutes, :minute))
+      |> Enum.take_while(&(Time.compare(&1, close(date)) != :gt))
+
+    for t <- [@pre_open_at] ++ intraday ++ [@post_close_at], do: DateTime.new!(date, t, @tz)
+  end
+
   @doc "16:15: snapshot every source again, then measure earlier sessions' plans."
   def post_close(opts \\ []) do
     with {:ok, run} <- snapshot("post_close", opts) do
@@ -133,12 +177,16 @@ defmodule TradingPortfolio.Schedule do
 
     if trading_day?(session_date(now)) do
       fetch_all = Keyword.get(opts, :fetch_all, &Fetcher.fetch_all/0)
-      {:ok, run} = Snapshots.record(fetch_all.(), kind, now: now)
-      broadcast({:snapshot, run.id})
-      {:ok, run}
+      record(fetch_all, kind, now)
     else
       {:skip, :not_a_trading_day}
     end
+  end
+
+  defp record(fetch_all, kind, now) do
+    {:ok, run} = Snapshots.record(fetch_all.(), kind, now: now)
+    broadcast({:snapshot, run.id})
+    {:ok, run}
   end
 
   @doc """

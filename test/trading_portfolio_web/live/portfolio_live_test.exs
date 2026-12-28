@@ -4,7 +4,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
   import Phoenix.LiveViewTest
   import TradingPortfolio.Fixtures
 
-  alias TradingPortfolio.{RegimeChecks, Schedule, Snapshots}
+  alias TradingPortfolio.{RegimeChecks, Repo, Schedule, Snapshots}
 
   @id "01a1ec2a-9165-7784-8ceb-93ce20e641a2"
   @neg "01a147d5-b0fe-7fd1-bbd6-4f68687f1021"
@@ -257,12 +257,38 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     refute html =~ "navigator.clipboard"
   end
 
+  test "Check now queues one check and shows the result when it arrives", %{conn: conn} do
+    snapshot(good_sources() |> Map.put(:trading_risk, {:error, "connection refused"}))
+    {:ok, view, html} = live(conn, ~p"/")
+    assert html =~ ~r/next (\w+ \d+ \w+ )?\d\d:\d\d ET/
+
+    view |> element("#check-now") |> render_click()
+    assert has_element?(view, "#check-now[disabled]", "Checking…")
+    # Another page's click joins the same check.
+    {:ok, other, _html} = live(conn, ~p"/")
+    other |> element("#check-now") |> render_click()
+    assert Repo.aggregate(Oban.Job, :count) == 1
+
+    # An update that isn't a snapshot doesn't end it.
+    Schedule.broadcast({:regime_check, "confirmed"})
+    assert has_element?(view, "#check-now[disabled]")
+
+    Schedule.check_now(fetch_all: &good_sources/0)
+    assert has_element?(view, "#check-now:not([disabled])", "Check now")
+    refute view |> element("#source-health") |> render() =~ "was down at"
+
+    Repo.update_all(Oban.Job, set: [state: "completed"])
+    view |> element("#check-now") |> render_click()
+    assert view |> element("#check-note") |> render() =~ "less than 2 minutes ago"
+    refute has_element?(view, "#check-now[disabled]")
+  end
+
   test "a down source is named at the top with what is missing", %{conn: conn} do
     snapshot(good_sources() |> Map.put(:trading_risk, {:error, "connection refused"}))
     {:ok, view, _html} = live(conn, ~p"/")
 
     strip = view |> element("#source-health") |> render()
-    assert strip =~ "trading_risk down"
+    assert strip =~ ~r/trading_risk<\/span>\s*was down at \d\d:\d\d ET/
     assert strip =~ "net liquidation: Now uses the setting"
     assert strip =~ "connection refused"
   end
@@ -392,7 +418,7 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
 
     test "today's stored plan shows a provisional row; stored results show totals",
          %{conn: conn} do
-      alias TradingPortfolio.{Repo, TrackRecord}
+      alias TradingPortfolio.TrackRecord
       alias TradingPortfolio.TrackRecord.SessionResult
 
       # Plans are stored only from a snapshot taken before the open.

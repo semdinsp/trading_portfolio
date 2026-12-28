@@ -5,6 +5,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   Everything is computed from stored snapshots with the pure `Plan` and
   `Capital` modules; nothing here fetches from or writes to another app.
+  "Check now" only queues a snapshot (`Schedule.request_check/0`).
   The controls (live fills, evidence level, capital, limit what-ifs, which
   regime to view) recalculate this page only and are never saved.
   """
@@ -27,6 +28,8 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   alias TradingPortfolioWeb.PortfolioLive.{CapitalPanel, PlanPanels, TrackRecordPanel}
 
   @reload_every_ms 60_000
+  # Longer than the fetcher's 60 s limit per source.
+  @check_gives_up_s 90
 
   @impl true
   def mount(_params, _session, socket) do
@@ -45,7 +48,9 @@ defmodule TradingPortfolioWeb.PortfolioLive do
        now_override: nil,
        compare_capital: Capital.target_capital(),
        limit_form: %{},
-       limit_overrides: nil
+       limit_overrides: nil,
+       checking: nil,
+       check_note: nil
      )
      |> load()}
   end
@@ -56,9 +61,19 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   # Check every minute so an open page notices a missed run, a new day, or
   # a regime check, even if no broadcast arrives. Only small queries run
   # here; everything is rebuilt only when one of them changed.
-  def handle_info(:tick, socket), do: {:noreply, refresh(socket)}
+  def handle_info(:tick, socket), do: {:noreply, socket |> refresh() |> give_up_check()}
 
   @impl true
+  def handle_event("check_now", _params, socket) do
+    {checking, note} =
+      case Schedule.request_check() do
+        :too_soon -> {nil, "checked less than 2 minutes ago"}
+        _started_or_running -> {DateTime.utc_now(), nil}
+      end
+
+    {:noreply, assign(socket, checking: checking, check_note: note)}
+  end
+
   def handle_event("live_fills", %{"choice" => v}, socket) when v in ~w(all real),
     do:
       {:noreply,
@@ -135,10 +150,28 @@ defmodule TradingPortfolioWeb.PortfolioLive do
     end
   end
 
+  # A new snapshot answers a pending check.
+  defp settle_check(socket, run) do
+    old = socket.assigns[:run]
+
+    if run && old && run.id == old.id,
+      do: socket,
+      else: assign(socket, checking: nil, check_note: nil)
+  end
+
+  defp give_up_check(%{assigns: %{checking: %DateTime{} = since}} = socket) do
+    if DateTime.diff(DateTime.utc_now(), since) > @check_gives_up_s,
+      do: assign(socket, checking: nil, check_note: "the check did not finish"),
+      else: socket
+  end
+
+  defp give_up_check(socket), do: socket
+
   defp load(socket, i \\ inputs()) do
     sources = i.run && Snapshots.plan_sources(i.run, &Cache.sources/1)
 
     socket
+    |> settle_check(i.run)
     |> assign(
       load_key: key(i),
       now: i.now,
@@ -287,6 +320,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       <div class="space-y-6">
         <%= if is_nil(@run) do %>
           <.panel id="source-health" title="Source health" icon="hero-signal">
+            <:aside><PlanPanels.check_now checking={@checking} note={@check_note} /></:aside>
             <.answer heading="No snapshot yet" icon="hero-camera">
               The 08:45 job takes one on trading days, or run <span class="text-primary">mix portfolio.snapshot</span>.
             </.answer>
@@ -294,6 +328,9 @@ defmodule TradingPortfolioWeb.PortfolioLive do
         <% else %>
           <PlanPanels.source_health
             check={@check}
+            check_note={@check_note}
+            checking={@checking}
+            now={@now}
             health={@health}
             now_info={@now_info}
             plan={@plan}

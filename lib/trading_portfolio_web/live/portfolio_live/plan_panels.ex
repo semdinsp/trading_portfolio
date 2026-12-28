@@ -12,6 +12,9 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
 
   attr :check, :any, default: nil
   attr :health, :any, required: true
+  attr :checking, :any, default: nil
+  attr :check_note, :any, default: nil
+  attr :now, :any, required: true
   attr :now_info, :any, required: true
   attr :plan, :any, required: true
   attr :run, :any, required: true
@@ -23,8 +26,12 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
     <.panel id="source-health" title="Source health" icon="hero-signal">
       <:aside>
         <span class="font-data text-[11px] text-base-content/60">
-          snapshot {@run.kind} · {ny_time(@run.taken_at)}
+          snapshot {@run.kind} · {ny_time(@run.taken_at)} · next {clock(
+            TradingPortfolio.Schedule.next_snapshot(@now),
+            @now
+          )}
         </span>
+        <.check_now checking={@checking} note={@check_note} />
       </:aside>
       <.strip :if={@stale} kind={:error} id="stale-strip">{@stale}</.strip>
       <.strip
@@ -32,8 +39,9 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         :if={h.status != :ok}
         kind={:error}
       >
-        <span class="uppercase">{h.app} down</span>
-        — missing {missing(h.app)}. <span class="text-error/70">{h.error}</span>
+        <span class="uppercase">{h.app}</span>
+        was down at {clock(@run.taken_at, @now)} — missing {missing(h.app)}.
+        <span class="text-error/70">{h.error}</span>
       </.strip>
       <.strip :for={w <- plan_warnings(@plan, @check)} kind={:warning}>{w}</.strip>
       <.strip :for={w <- @now_info.warnings} kind={:warning}>{w}</.strip>
@@ -70,6 +78,28 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         </div>
       </div>
     </.panel>
+    """
+  end
+
+  attr :checking, :any, required: true
+  attr :note, :any, required: true
+
+  @doc "Asks for one snapshot of every source (reads only)."
+  def check_now(assigns) do
+    ~H"""
+    <span class="flex items-center gap-2 font-data text-[11px]">
+      <span :if={@note} id="check-note" class="text-warning">{@note}</span>
+      <button
+        type="button"
+        id="check-now"
+        phx-click="check_now"
+        disabled={@checking != nil}
+        title="read every source app again and store a new snapshot"
+        class="px-2 py-1 border border-primary/60 text-primary disabled:opacity-50"
+      >
+        {if @checking, do: "Checking…", else: "Check now"}
+      </button>
+    </span>
     """
   end
 

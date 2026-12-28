@@ -51,6 +51,10 @@ missed run is flagged at the top of the page, not replayed.
 | 09:45 to the close, every 15 minutes | Snapshot every source (`intraday`), so Plan P&L and today's closes update through the day. Levels, suggestions and capital stay on the 08:45 evidence until 16:15. Stops at 13:00 on early-close days. About 4 MB of snapshots a day; none are deleted. |
 | 16:15 | Snapshot every source again (`post_close`), then **measure every earlier session's stored plan** and store its result. |
 
+**Check now** in the Source health panel takes a snapshot on request, any
+day, at most one every two minutes. The page shows the last snapshot, so an
+app's "was down at 10:10 ET" is about that time; reloading doesn't recheck.
+
 ## Track record
 
 Is following the plan worth it? Each session's 08:45 plan is stored and

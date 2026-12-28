@@ -94,6 +94,11 @@ missing source changes how everything under it should be read: a source
 that is down or stale renders as an `error` bordered strip naming the
 source and what is missing, above the plan, never as a footnote.
 
+The strip says when it was true ("was down at 10:10 ET"), the header says
+when the next snapshot is due, and **Check now** beside it asks for one: a
+`primary` bordered button, disabled and reading "Checking…" until the new
+snapshot arrives. It reads the source apps and changes nothing in them.
+
 ### Returns are coloured by sign
 
 Every return figure (mean, blended mean and lower bound in R, E(R),

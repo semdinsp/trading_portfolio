@@ -50,6 +50,12 @@ defmodule TradingPortfolioWeb.PortfolioLive.ViewTest do
     end
   end
 
+  test "clock/2 names the day only when it isn't today" do
+    now = ny(~D[2026-12-28], ~T[10:21:00])
+    assert View.clock(~U[2026-12-28 15:10:00Z], now) == "10:10 ET"
+    assert View.clock(ny(~D[2026-12-29], ~T[08:45:00]), now) == "Tue 29 Dec 08:45 ET"
+  end
+
   test "each source's tile states what it supplied" do
     assert View.health_fact(:trading_pairs, {:ok, %{records: []}}, nil) == "0 on paper"
     assert View.supplied_nothing?({:ok, %{records: []}})
