@@ -8,7 +8,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
   import TradingPortfolioWeb.PortfolioComponents
   import TradingPortfolioWeb.PortfolioLive.View
 
-  alias TradingPortfolio.{PlanDiff}
+  alias TradingPortfolio.{Plan, PlanDiff}
 
   attr :check, :any, default: nil
   attr :health, :any, required: true
@@ -79,6 +79,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
   attr :label_status, :any, required: true
   attr :live_fills, :any, required: true
   attr :plan, :any, required: true
+  attr :plan_pnl, :any, required: true
   attr :primary, :any, required: true
   attr :view_regime, :any, required: true
 
@@ -158,6 +159,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
                 live levels from {if @live_fills == :all, do: "all fills", else: "real fills"}
               </span>
             </:aside>
+            <.plan_pnl :if={@plan.live} plan={@plan} pnl={@plan_pnl} />
             <%= cond do %>
               <% is_nil(@plan.live) -> %>
                 <.answer heading="Live now: unknown" icon="hero-signal-slash">
@@ -166,7 +168,6 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
               <% running(@plan) == [] -> %>
                 <.answer heading="Nothing running in trading_live" />
               <% true -> %>
-                <.plan_today plan={@plan} />
                 <.running_summary plan={@plan} />
                 <p
                   :if={Enum.any?(running(@plan), &outside_plan?/1)}
@@ -447,43 +448,49 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
     """
   end
 
-  # What the plan's own strategies made today, in dollars. Off-regime and
-  # unproven strategies are left out; the summary line below counts them.
-  # Paper and live fills are never added together.
+  # What the plan's own strategies made in the session, in dollars
+  # (`Plan.session_pnl/2`). Paper and live fills are never added together.
   attr :plan, :map, required: true
+  attr :pnl, :any, required: true
 
-  defp plan_today(assigns) do
-    rows = Enum.reject(running(assigns.plan), &outside_plan?/1)
-
-    assigns =
-      assign(assigns,
-        count: length(rows),
-        totals: [
-          {"plan-today-paper", "paper", fill_total(rows, :simulated)},
-          {"plan-today-live", "live", fill_total(rows, :real)}
-        ],
-        as_of: as_of(assigns.plan)
-      )
+  defp plan_pnl(assigns) do
+    assigns = assign(assigns, as_of: as_of(assigns.plan))
 
     ~H"""
-    <div id="plan-today" class="border border-base-300 bg-base-200 px-3 py-2 space-y-1">
+    <div id="plan-pnl" class="border border-base-300 bg-base-200 px-3 py-2 space-y-1">
       <div class="text-[11px] uppercase tracking-wide text-base-content/70">
-        Plan P&amp;L today · {@plan.regime}
+        Plan P&amp;L · {@plan.session_date} · {@plan.regime}
       </div>
-      <div :if={@count > 0} class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <div :for={{id, name, t} <- @totals} id={id} class="font-data text-[11px]">
-          {name}
-          <span class="text-lg font-bold"><.signed value={t.pnl_net} format={:usd2} /></span>
-          net · {t.closes} closed
-        </div>
-      </div>
-      <div class="font-data text-[11px] text-base-content/50">
-        <%= if @count > 0 do %>
-          only the {@count} running strategies that fit the plan · closed trades entered {@plan.session_date} · as of the snapshot at {@as_of}
-        <% else %>
-          no running strategy fits the plan
-        <% end %>
-      </div>
+      <%= case @pnl do %>
+        <% :before_open -> %>
+          <div class="font-data text-[11px] text-base-content/50">
+            no trades yet: the latest snapshot ({@as_of}) is from before the open; updates after the 16:15 snapshot
+          </div>
+        <% {:unknown, reason} -> %>
+          <div class="font-data text-[11px] text-warning">unknown: {reason}</div>
+        <% {:ok, %{members: 0}} -> %>
+          <div class="font-data text-[11px] text-base-content/50">
+            no running strategy fit the plan before the open
+          </div>
+        <% {:ok, t} -> %>
+          <div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <div
+              :for={{name, f} <- [{"paper", t.simulated}, {"live", t.real}]}
+              id={"plan-pnl-#{name}"}
+              class="font-data text-[11px]"
+            >
+              {name}
+              <span class="text-lg font-bold"><.signed value={f.pnl_net} format={:usd2} /></span>
+              net · {f.closes} closed
+            </div>
+          </div>
+          <div class="font-data text-[11px] text-base-content/50">
+            only the {t.members} running strategies that fit the plan before the open · trades entered and closed by the snapshot at {@as_of}
+            <span :if={t.missing > 0} class="text-warning">
+              · {t.missing} no longer listed by trading_live, not counted
+            </span>
+          </div>
+      <% end %>
     </div>
     """
   end
@@ -505,8 +512,8 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         fits: Map.get(by_fit, :fits, 0),
         off: Map.get(by_fit, :off_regime, 0),
         unproven: Map.get(by_fit, :unproven, 0),
-        paper: fill_total(rows, :simulated),
-        live: fill_total(rows, :real),
+        paper: Plan.fill_total(rows, :simulated),
+        live: Plan.fill_total(rows, :real),
         as_of: as_of(assigns.plan)
       )
 
@@ -526,15 +533,6 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
       · as of the snapshot at {@as_of}
     </div>
     """
-  end
-
-  # Today's closes and net across the given strategies, for one fill type
-  # (:simulated = paper fills in trading_live, :real = live fills).
-  defp fill_total(rows, kind) do
-    %{
-      closes: rows |> Enum.map(& &1.today_by_fill[kind].closes) |> Enum.sum(),
-      pnl_net: rows |> Enum.map(& &1.today_by_fill[kind].pnl_net) |> Enum.sum()
-    }
   end
 
   attr :row, :map, required: true

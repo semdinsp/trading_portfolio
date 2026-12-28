@@ -301,6 +301,51 @@ defmodule TradingPortfolio.Plan do
   def alternatives(sources, opts \\ []),
     do: Map.new(labels(), &{&1, build(sources, &1, opts)})
 
+  @doc """
+  Today's dollars for the strategies in the plan. Pure.
+
+  Membership comes from `morning` (a plan for the same label built from the
+  pre-open snapshot): the running strategies that fit the label. Trades come
+  from `plan`, the latest one. Deciding membership from the latest plan would
+  let today's results pick the strategies: one that lost enough to stop
+  fitting, or was switched off, would leave and take its loss with it.
+
+  Returns `{:ok, totals}` with simulated and real fills apart (never added
+  together), or `{:unknown, reason}` when there is no morning plan to use.
+  `missing` counts members the latest snapshot no longer lists.
+  """
+  def session_pnl(nil, _plan), do: {:unknown, "no snapshot from before the open"}
+
+  def session_pnl(%{live: nil}, _plan),
+    do: {:unknown, "trading_live was down before the open"}
+
+  def session_pnl(_morning, %{live: nil}), do: {:unknown, "trading_live is down"}
+
+  def session_pnl(morning, plan) do
+    ids =
+      for r <- morning.live, r.record.live?, r.fit == :fits, into: MapSet.new() do
+        r.record.version_id
+      end
+
+    rows = Enum.filter(plan.live, &(&1.record.version_id in ids))
+
+    {:ok,
+     %{
+       members: MapSet.size(ids),
+       missing: MapSet.size(ids) - length(rows),
+       simulated: fill_total(rows, :simulated),
+       real: fill_total(rows, :real)
+     }}
+  end
+
+  @doc "Today's closes and net dollars across live `rows`, for one fill type."
+  def fill_total(rows, kind) when kind in [:simulated, :real] do
+    %{
+      closes: rows |> Enum.map(& &1.today_by_fill[kind].closes) |> Enum.sum(),
+      pnl_net: rows |> Enum.map(& &1.today_by_fill[kind].pnl_net) |> Enum.sum()
+    }
+  end
+
   @doc "Per-source status, for the top of the page."
   def health(sources) do
     Enum.map(TradingPortfolio.Sources.apps(), fn app ->

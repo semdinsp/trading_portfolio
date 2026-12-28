@@ -13,7 +13,17 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   import TradingPortfolioWeb.PortfolioComponents
   import TradingPortfolioWeb.PortfolioLive.{LimitsForm, View}
 
-  alias TradingPortfolio.{Capital, Plan, PlanDiff, RegimeChecks, Schedule, Snapshots, TrackRecord}
+  alias TradingPortfolio.{
+    Capital,
+    Market,
+    Plan,
+    PlanDiff,
+    RegimeChecks,
+    Schedule,
+    Snapshots,
+    TrackRecord
+  }
+
   alias TradingPortfolio.Snapshots.Cache
   alias TradingPortfolioWeb.PortfolioLive.{CapitalPanel, PlanPanels, TrackRecordPanel}
 
@@ -138,11 +148,36 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       sources: sources,
       health: Plan.health(sources || %{}),
       prev_run: i.prev,
+      morning_run: i.run && morning_run(i.run),
       check: i.check,
       track: TrackRecord.record(today: i.today, run: i.run, sources: sources)
     )
     |> build_plans()
     |> recompute()
+  end
+
+  # The pre-open snapshot of `run`'s session: what the plan was before any
+  # of the day's trades. One taken after the open doesn't count.
+  defp morning_run(run) do
+    morning = Snapshots.latest_for_session(Market.session_date(run.taken_at), "pre_open")
+    if morning && before_open?(morning), do: morning
+  end
+
+  defp before_open?(run),
+    do: Time.compare(DateTime.to_time(Market.ny(run.taken_at)), Market.open()) == :lt
+
+  # The plan's dollars for the snapshot's session. Members are judged on all
+  # fills, like the stored plan, so the fills toggle never moves this figure.
+  defp plan_pnl(nil, _label, _a), do: nil
+
+  defp plan_pnl(plan, label, a) do
+    if before_open?(a.run) do
+      :before_open
+    else
+      a.morning_run
+      |> then(&(&1 && Plan.build(Cache.sources(&1), label, live_fills: :all, now: &1.taken_at)))
+      |> Plan.session_pnl(plan)
+    end
   end
 
   # Plans depend only on the snapshot and the live-fills choice, never on
@@ -167,7 +202,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   end
 
   defp recompute(%{assigns: %{run: nil}} = socket),
-    do: assign(socket, plan: nil, stale: nil, label_status: nil)
+    do: assign(socket, plan: nil, plan_pnl: nil, stale: nil, label_status: nil)
 
   defp recompute(socket) do
     a = socket.assigns
@@ -226,6 +261,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
           _ -> []
         end,
       plan: plan,
+      plan_pnl: plan_pnl(plan, label, a),
       stale: stale(a.run, a.now, a.today),
       now_info: now_info,
       now_capital: now_capital,
@@ -281,6 +317,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
             label_status={@label_status}
             live_fills={@live_fills}
             plan={@plan}
+            plan_pnl={@plan_pnl}
             primary={@primary}
             view_regime={@view_regime}
           />

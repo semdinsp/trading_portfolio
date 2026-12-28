@@ -119,31 +119,75 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert row =~ "for normal|up"
   end
 
-  test "plan P&L today counts only strategies that fit the plan, paper and live apart",
-       %{conn: conn} do
-    # 2026-10-01 is the fixtures' first session: two closes per strategy.
-    fits = live_record(@id, 0.5)
-    [first | rest] = fits.closes
-    fits = %{fits | closes: [%{first | simulated?: true, pnl_net: 7.0} | rest]}
-    off = live_record(@neg, 0.4, "stressed|down")
-    snapshot(sources([fits, off]), now: ~U[2026-10-01 22:00:00Z])
-    {:ok, view, _html} = live(conn, ~p"/")
+  describe "plan P&L" do
+    @off "01a147d5-b0fe-7fd1-bbd6-4f68687f1022"
 
-    paper = view |> element("#plan-today-paper") |> render()
-    assert paper =~ "$7.00"
-    assert paper =~ "1 closed"
+    # Evidence runs 2026-10-01..12, so 2026-10-13 is a new session.
+    defp today_close(rec, r, attrs \\ %{}) do
+      close =
+        struct!(
+          hd(rec.closes),
+          Map.merge(
+            %{
+              session_date: ~D[2026-10-13],
+              entered_at: ~U[2026-10-13 14:00:00Z],
+              exited_at: ~U[2026-10-13 14:30:00Z],
+              r: r,
+              pnl_net: r * 10.0
+            },
+            attrs
+          )
+        )
 
-    live = view |> element("#plan-today-live") |> render()
-    assert live =~ "$5.00"
-    assert live =~ "1 closed"
+      %{rec | closes: rec.closes ++ [close]}
+    end
 
-    # The line for everything running still includes the off-regime one.
-    assert view |> element("#today-live") |> render() =~ "$13.00"
+    test "keeps the morning's members when one turns bad and another is switched off",
+         %{conn: conn} do
+      a = live_record(@id, 0.1)
+      b = live_record(@neg, 0.4)
+      off = live_record(@off, 0.4, "stressed|down")
+      snapshot(sources([a, b, off]), now: ~U[2026-10-13 12:45:00Z])
 
-    # On an alternative no running strategy fits, it says so.
-    render_click(view, "view_regime", %{"label" => "calm|up"})
-    assert view |> element("#plan-today") |> render() =~ "no running strategy fits the plan"
-    refute has_element?(view, "#plan-today-live")
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert view |> element("#plan-pnl") |> render() =~ "no trades yet"
+      refute has_element?(view, "#plan-pnl-live")
+
+      # a loses enough to stop fitting, b loses and is deactivated, the
+      # off-regime one makes money that isn't the plan's.
+      a = a |> today_close(-30.0) |> today_close(0.7, %{simulated?: true})
+      b = %{today_close(b, -2.0) | live?: false, active: false}
+      off = today_close(off, 9.0)
+      snapshot(sources([a, b, off]), kind: "post_close", now: ~U[2026-10-13 20:15:00Z])
+      send(view.pid, :tick)
+
+      refute view |> element("#live-#{@id}") |> render() =~ "fits plan"
+      live = view |> element("#plan-pnl-live") |> render()
+      assert live =~ "-$320.00"
+      assert live =~ "2 closed"
+      paper = view |> element("#plan-pnl-paper") |> render()
+      assert paper =~ "$7.00"
+      assert paper =~ "1 closed"
+
+      # The fills toggle doesn't change who is in the plan.
+      render_click(view, "live_fills", %{"choice" => "real"})
+      assert view |> element("#plan-pnl-live") |> render() =~ "-$320.00"
+
+      # An alternative counts its own strategies.
+      render_click(view, "view_regime", %{"label" => "stressed|down"})
+      assert view |> element("#plan-pnl-live") |> render() =~ "$90.00"
+      render_click(view, "view_regime", %{"label" => "calm|up"})
+      assert view |> element("#plan-pnl") |> render() =~ "no running strategy fit the plan"
+    end
+
+    test "without a snapshot from before the open it is unknown, not a guess", %{conn: conn} do
+      rec = today_close(live_record(@id, 0.4), 1.0)
+      snapshot(sources([rec]), kind: "manual", now: ~U[2026-10-13 18:00:00Z])
+      {:ok, view, _html} = live(conn, ~p"/")
+
+      assert view |> element("#plan-pnl") |> render() =~
+               "unknown: no snapshot from before the open"
+    end
   end
 
   test "source health says what each ok source supplied, and DOWN in words", %{conn: conn} do

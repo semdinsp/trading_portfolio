@@ -174,10 +174,14 @@ strategy, whether today's label is one its evidence supports:
 Combined column, for each of the nine labels. **Today** is the closes
 entered in today's NY session, in the fill sample the toggle picks, as
 of the snapshot's time (16:15 after the close). The line above the table
-totals both for everything running. **Plan P&L today**, above that line,
-is the net dollars of only the running strategies that fit the plan's
-label, paper and live fills shown separately and never added together;
-closed trades only, at their actual size. Neither changes the suggestion; off-regime pausing is one
+totals both for everything running. **Plan P&L**, above that line, is the
+net dollars of only the plan's strategies: those running and fitting the
+label in the pre-open snapshot, judged on all fills whatever the toggle
+says. Membership is fixed before the open so a strategy that loses or is
+switched off during the day keeps its loss in the figure. Paper and live
+fills are shown separately, never added; before the open it says "no
+trades yet" rather than $0.00.
+Neither changes the suggestion; off-regime pausing is one
 of the plan variants the track record scores.
 
 ### Real fills / All fills toggle
