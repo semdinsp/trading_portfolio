@@ -13,6 +13,9 @@ defmodule TradingPortfolio.Schedule do
     record `unconfirmed`.
     After the snapshot, the plan for the morning label is stored for the
     track record and the morning alert is sent.
+  - `intraday/1` (every 10 minutes, 09:40 to the close): snapshot every
+    source, so today's figures move during the day. Stores no plan and
+    sends no alert.
   - `post_close/1` (16:15): snapshot every source again, then measure and
     store the result of every earlier session's stored plan
     (`TradingPortfolio.TrackRecord`).
@@ -32,6 +35,7 @@ defmodule TradingPortfolio.Schedule do
 
   @tz TradingPortfolio.Market.tz()
   @open TradingPortfolio.Market.open()
+  @close ~T[16:00:00]
   @confirm_deadline ~T[09:45:00]
   @topic "portfolio:updates"
 
@@ -69,6 +73,32 @@ defmodule TradingPortfolio.Schedule do
       end)
 
       {:ok, run}
+    end
+  end
+
+  @doc """
+  Every 10 minutes while the market is open: snapshot every source. Skips
+  a run at or before the open or after the close (13:00 on early-close
+  days); the one at the close itself counts.
+  """
+  def intraday(opts \\ []) do
+    now = Keyword.get(opts, :now, DateTime.utc_now())
+    if market_hours?(now), do: snapshot("intraday", opts), else: {:skip, :outside_market_hours}
+  end
+
+  # To the minute: cron starts the 16:00 run a moment after 16:00:00.
+  defp market_hours?(now) do
+    local = ny(now)
+    time = %{DateTime.to_time(local) | second: 0, microsecond: {0, 0}}
+
+    Time.compare(time, @open) == :gt and
+      Time.compare(time, close(DateTime.to_date(local))) != :gt
+  end
+
+  defp close(date) do
+    case MarketHours.early_close("US_EQUITIES", date) do
+      {time, @tz} -> time
+      nil -> @close
     end
   end
 
