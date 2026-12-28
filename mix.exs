@@ -82,7 +82,7 @@ defmodule TradingPortfolio.MixProject do
       {:app_status, git: "https://github.com/semdinsp/app_status.git", tag: "v0.1.4"},
       {:trading_contract, git: "https://github.com/semdinsp/trading_contract.git", tag: "v0.2.1"},
       # Pinned to the same release tag as trading_pairs/trading_live/trading_system.
-      {:trading_core, git: "https://github.com/semdinsp/trading_core.git", tag: "v0.4.31"}
+      {:trading_core, git: "https://github.com/semdinsp/trading_core.git", tag: "v0.4.33"}
     ]
   end
 
