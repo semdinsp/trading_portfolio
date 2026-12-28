@@ -20,6 +20,7 @@ defmodule TradingPortfolio.Capital do
   Everything here is simulated from past results, never annualised.
   """
 
+  alias TradingPortfolio.Plan
   alias TradingPortfolio.Capital.{Profile, Selection, Sizing}
 
   @label "simulated from past results"
@@ -279,7 +280,7 @@ defmodule TradingPortfolio.Capital do
     live =
       for row <- plan.live || [], row.action == :keep, row.level in allowed do
         rec = Map.get(live_records, row.record.version_id, row.record)
-        closes = live_sample(rec[:closes] || [], plan.live_fills)
+        closes = live_sample(Plan.evidence_closes(rec), plan.live_fills)
         exposures = Map.get(limits[:strategy_exposures] || %{}, rec.version_id, [])
         # The level shown is the plan's decision level (which can rest on
         # the paper record while live is below the floor); dollars use the

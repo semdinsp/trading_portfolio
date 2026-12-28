@@ -28,6 +28,16 @@ defmodule TradingPortfolioWeb.PortfolioLive.ViewTest do
                nil
     end
 
+    test "during market hours, two missed 15-minute runs are called out" do
+      at = &ny(~D[2026-12-21], &1)
+      stale = &View.stale(run(at.(&1)), at.(&2), ~D[2026-12-21])
+
+      assert stale.(~T[10:00:00], ~T[14:00:00]) =~ "15-minute snapshots have stopped"
+      assert stale.(~T[10:00:00], ~T[10:30:00]) == nil
+      assert stale.(~T[08:45:00], ~T[10:00:00]) == nil
+      assert stale.(~T[16:15:00], ~T[18:00:00]) == nil
+    end
+
     test "a snapshot older than a day on a non-trading day is called old" do
       note =
         View.stale(

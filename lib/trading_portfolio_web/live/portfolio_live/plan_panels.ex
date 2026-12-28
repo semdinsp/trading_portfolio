@@ -159,7 +159,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
                 live levels from {if @live_fills == :all, do: "all fills", else: "real fills"}
               </span>
             </:aside>
-            <.plan_pnl :if={@plan.live} plan={@plan} pnl={@plan_pnl} />
+            <.plan_pnl plan={@plan} pnl={@plan_pnl} />
             <%= cond do %>
               <% is_nil(@plan.live) -> %>
                 <.answer heading="Live now: unknown" icon="hero-signal-slash">
@@ -464,7 +464,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
       <%= case @pnl do %>
         <% :before_open -> %>
           <div class="font-data text-[11px] text-base-content/50">
-            no trades yet: the latest snapshot ({@as_of}) is from before the open; updates every 10 minutes from 09:40 ET
+            no trades yet: the latest snapshot ({@as_of}) is from before the open; updates every 15 minutes from 09:45 ET
           </div>
         <% {:unknown, reason} -> %>
           <div class="font-data text-[11px] text-warning">unknown: {reason}</div>

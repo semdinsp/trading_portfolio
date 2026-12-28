@@ -153,7 +153,7 @@ defmodule TradingPortfolio.Plan do
       )
 
     %{
-      record: Map.drop(rec, [:closes, :cells]),
+      record: Map.drop(rec, [:closes, :evidence_closes, :cells]),
       source: source && Map.drop(source, [:report, :cells]),
       live_cell: live_cell,
       paper_cell: paper_cell,
@@ -302,6 +302,55 @@ defmodule TradingPortfolio.Plan do
     do: Map.new(labels(), &{&1, build(sources, &1, opts)})
 
   @doc """
+  `latest` with its evidence held at `morning`'s (the session's pre-open
+  sources, or `%{}` without one), for a snapshot taken during the session.
+  Pure.
+
+  The day's plan is the 08:45 one: a part-finished session must not change
+  levels, suggestions or the capital set. So paper records are the
+  morning's, and each trading_live record gets `:evidence_closes`, its
+  closes as of the morning. What is running, today's closes, limits and
+  which sources are up stay as in `latest`; a source that is down in
+  `latest` stays down.
+  """
+  def hold_evidence(latest, morning, %Date{} = session_date) do
+    latest
+    |> Map.new(fn
+      {app, {:ok, _} = now} when app in @paper_apps ->
+        case Map.get(morning, app) do
+          {:ok, _} = held -> {app, held}
+          _ -> {app, now}
+        end
+
+      {:trading_live, {:ok, %{records: recs} = data}} ->
+        held = morning_closes(morning)
+
+        recs =
+          for rec <- recs do
+            closes =
+              Map.get_lazy(held, rec.version_id, fn ->
+                Enum.reject(rec[:closes] || [], &(&1.session_date == session_date))
+              end)
+
+            Map.put(rec, :evidence_closes, closes)
+          end
+
+        {:trading_live, {:ok, %{data | records: recs}}}
+
+      other ->
+        other
+    end)
+  end
+
+  defp morning_closes(%{trading_live: {:ok, %{records: recs}}}),
+    do: Map.new(recs, &{&1.version_id, &1[:closes] || []})
+
+  defp morning_closes(_), do: %{}
+
+  @doc "The closes a trading_live record is judged on (see `hold_evidence/3`)."
+  def evidence_closes(rec), do: rec[:evidence_closes] || rec[:closes] || []
+
+  @doc """
   Today's dollars for the strategies in the plan. Pure.
 
   Membership comes from `morning` (a plan for the same label built from the
@@ -375,7 +424,10 @@ defmodule TradingPortfolio.Plan do
         Enum.map(recs, fn rec ->
           rec
           |> Map.put(:r_unit, :stop_distance)
-          |> Map.put(:cells, Eligibility.from_closes(live_sample(rec[:closes] || [], live_fills)))
+          |> Map.put(
+            :cells,
+            Eligibility.from_closes(live_sample(evidence_closes(rec), live_fills))
+          )
         end)
 
       _ ->

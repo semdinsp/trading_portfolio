@@ -33,7 +33,7 @@ defmodule TradingPortfolio.MCP.Tools.GetCapitalPlan do
            regime when is_binary(regime) <-
              params[:regime] || run.regime_label ||
                {:error, "no regime label in the snapshot; pass regime"} do
-        sources = Snapshots.sources(run)
+        sources = Snapshots.plan_sources(run)
         live_fills = if params[:live_fills] == "real", do: :real, else: :all
         levels = Capital.parse_levels(params[:levels])
         plan = Plan.build(sources, regime, now: run.taken_at, live_fills: live_fills)

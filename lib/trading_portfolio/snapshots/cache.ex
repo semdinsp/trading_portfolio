@@ -3,7 +3,8 @@ defmodule TradingPortfolio.Snapshots.Cache do
   Decoded snapshot sources, kept in ETS by run id so open pages don't each
   re-read and re-decode the same ~1.5 MB of blobs. A run's sources never
   change once recorded, so an entry is never stale; only the newest
-  `@keep` runs are kept (the page needs the latest and the previous one).
+  `@keep` runs are kept (the page needs the latest, the
+  session's pre-open one and the previous session's).
   """
   use GenServer
 
