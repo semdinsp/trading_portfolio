@@ -40,8 +40,9 @@ defmodule Mix.Tasks.Portfolio.Capital do
     # Per-query SQL debug logs bury the report (snapshot terms are binaries).
     Logger.configure(level: :info)
 
-    sources = Fetcher.fetch_all()
-    {:ok, run} = Snapshots.record(sources, "manual")
+    {:ok, run} = Snapshots.record(Fetcher.fetch_all(), "manual")
+    # As the page: during the session, evidence stays at the 08:45 run's.
+    sources = Snapshots.plan_sources(run)
 
     regime =
       opts[:regime] || run.regime_label ||

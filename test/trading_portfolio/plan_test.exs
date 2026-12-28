@@ -334,6 +334,36 @@ defmodule TradingPortfolio.PlanTest do
     end
   end
 
+  test "hold_evidence keeps the morning's paper records and closes, and today's outages" do
+    alias TradingPortfolio.Fixtures
+    day = ~D[2026-10-12]
+    rec = Fixtures.live_record("a", 0.4)
+    before = %{rec | closes: Enum.reject(rec.closes, &(&1.session_date == day))}
+    paper = &{:ok, %{records: [paper(&1, "quarantine", nil)]}}
+
+    morning =
+      Fixtures.sources([before], %{trading_system: paper.("am"), trading_pairs: paper.("am")})
+
+    latest =
+      Fixtures.sources([rec, %{rec | version_id: "new"}], %{
+        trading_system: paper.("now"),
+        trading_pairs: {:error, "down"}
+      })
+
+    held = Plan.hold_evidence(latest, morning, day)
+    assert held.trading_system == paper.("am")
+    assert held.trading_pairs == {:error, "down"}
+    {:ok, %{records: [a, new]}} = held.trading_live
+    assert a.closes == rec.closes
+    assert Plan.evidence_closes(a) == before.closes
+    # not in the morning's snapshot: its own history without today
+    assert Plan.evidence_closes(new) == before.closes
+
+    # no morning snapshot: today is still left out
+    {:ok, %{records: [a, _]}} = Plan.hold_evidence(latest, %{}, day).trading_live
+    assert Plan.evidence_closes(a) == before.closes
+  end
+
   describe "a running strategy with no paper record says why" do
     alias TradingPortfolio.Fixtures
 

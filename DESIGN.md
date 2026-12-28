@@ -181,7 +181,9 @@ label in the pre-open snapshot, judged on all fills whatever the toggle
 says. Membership is fixed before the open so a strategy that loses or is
 switched off during the day keeps its loss in the figure. Paper and live
 fills are shown separately, never added; before the open it says "no
-trades yet" rather than $0.00. Neither changes the suggestion; off-regime pausing is one
+trades yet" rather than $0.00. During the session, levels, suggestions
+and the capital set stay on the 08:45 evidence; they take in the day's
+trades from the 16:15 snapshot. Neither changes the suggestion; off-regime pausing is one
 of the plan variants the track record scores.
 
 ### Real fills / All fills toggle

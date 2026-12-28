@@ -15,7 +15,6 @@ defmodule TradingPortfolioWeb.PortfolioLive do
 
   alias TradingPortfolio.{
     Capital,
-    Market,
     Plan,
     PlanDiff,
     RegimeChecks,
@@ -137,7 +136,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
   end
 
   defp load(socket, i \\ inputs()) do
-    sources = i.run && Cache.sources(i.run)
+    sources = i.run && Snapshots.plan_sources(i.run, &Cache.sources/1)
 
     socket
     |> assign(
@@ -148,7 +147,7 @@ defmodule TradingPortfolioWeb.PortfolioLive do
       sources: sources,
       health: Plan.health(sources || %{}),
       prev_run: i.prev,
-      morning_run: i.run && morning_run(i.run),
+      morning_run: i.run && Snapshots.morning_run(i.run),
       check: i.check,
       track: TrackRecord.record(today: i.today, run: i.run, sources: sources)
     )
@@ -156,22 +155,12 @@ defmodule TradingPortfolioWeb.PortfolioLive do
     |> recompute()
   end
 
-  # The pre-open snapshot of `run`'s session: what the plan was before any
-  # of the day's trades. One taken after the open doesn't count.
-  defp morning_run(run) do
-    morning = Snapshots.latest_for_session(Market.session_date(run.taken_at), "pre_open")
-    if morning && before_open?(morning), do: morning
-  end
-
-  defp before_open?(run),
-    do: Time.compare(DateTime.to_time(Market.ny(run.taken_at)), Market.open()) == :lt
-
   # The plan's dollars for the snapshot's session. Members are judged on all
   # fills, like the stored plan, so the fills toggle never moves this figure.
   defp plan_pnl(nil, _label, _a), do: nil
 
   defp plan_pnl(plan, label, a) do
-    if before_open?(a.run) do
+    if Snapshots.before_open?(a.run) do
       :before_open
     else
       a.morning_run
@@ -281,7 +270,10 @@ defmodule TradingPortfolioWeb.PortfolioLive do
     run = run || a.run
 
     Map.get_lazy(plans, label, fn ->
-      Plan.build(Cache.sources(run), label, live_fills: a.live_fills, now: run.taken_at)
+      Plan.build(Snapshots.plan_sources(run, &Cache.sources/1), label,
+        live_fills: a.live_fills,
+        now: run.taken_at
+      )
     end)
   end
 

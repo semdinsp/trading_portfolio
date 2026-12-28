@@ -159,7 +159,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
                 live levels from {if @live_fills == :all, do: "all fills", else: "real fills"}
               </span>
             </:aside>
-            <.plan_pnl :if={@plan.live} plan={@plan} pnl={@plan_pnl} />
+            <.plan_pnl plan={@plan} pnl={@plan_pnl} />
             <%= cond do %>
               <% is_nil(@plan.live) -> %>
                 <.answer heading="Live now: unknown" icon="hero-signal-slash">

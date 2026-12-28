@@ -10,7 +10,10 @@ defmodule TradingPortfolio.Snapshots do
 
   import Ecto.Query
 
-  alias TradingPortfolio.{Market, Repo}
+  # Evidence takes in the session's trades from the post-close run on.
+  @evidence_updates_at ~T[16:15:00]
+
+  alias TradingPortfolio.{Market, Plan, Repo}
   alias TradingPortfolio.Rules
   alias TradingPortfolio.Snapshots.{Run, SourceSnapshot}
 
@@ -117,6 +120,42 @@ defmodule TradingPortfolio.Snapshots do
     |> limit(1)
     |> Repo.one()
   end
+
+  @doc """
+  The pre-open run of `run`'s session, or nil: what the plan was before any
+  of the day's trades. One taken after the open doesn't count.
+  """
+  def morning_run(%Run{taken_at: at}) do
+    morning = at |> Market.session_date() |> latest_for_session("pre_open")
+    if morning && before_open?(morning), do: morning
+  end
+
+  @doc "True for a run taken before 09:30 New York time."
+  def before_open?(%Run{taken_at: at}), do: Time.compare(ny_time(at), Market.open()) == :lt
+
+  @doc """
+  The sources to build `run`'s plan from: `sources/1`, but for a run taken
+  during the session the evidence is held at the pre-open run's
+  (`Plan.hold_evidence/3`). `load` reads one run's sources.
+  """
+  def plan_sources(%Run{} = run, load \\ &sources/1) do
+    if during_session?(run) do
+      morning = morning_run(run)
+      held = if morning, do: load.(morning), else: %{}
+      Plan.hold_evidence(load.(run), held, Market.session_date(run.taken_at))
+    else
+      load.(run)
+    end
+  end
+
+  defp during_session?(%Run{kind: "post_close"}), do: false
+
+  defp during_session?(run),
+    do:
+      not before_open?(run) and
+        Time.compare(ny_time(run.taken_at), @evidence_updates_at) == :lt
+
+  defp ny_time(at), do: at |> Market.ny() |> DateTime.to_time()
 
   @doc """
   The latest run taken before `run`'s New York session date: the baseline

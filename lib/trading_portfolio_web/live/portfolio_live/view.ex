@@ -19,6 +19,9 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
     trading_risk: "net liquidation: Now uses the setting"
   }
   @morning_run_by ~T[08:50:00]
+  # Intraday runs are 10 minutes apart from 09:40: two missed is a problem.
+  @intraday_run_by ~T[09:55:00]
+  @intraday_stale_minutes 25
   @paper_apps Plan.paper_apps()
 
   def primary_label(run, check) do
@@ -103,6 +106,12 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
       Schedule.trading_day?(today) and run_date != today and
           Time.compare(ny_now, @morning_run_by) != :lt ->
         "no snapshot yet today: the 08:45 run has not happened (is the server running?). " <>
+          "Everything below is from #{ny_time(run.taken_at)}"
+
+      Schedule.trading_day?(today) and Schedule.market_hours?(now) and
+        Time.compare(ny_now, @intraday_run_by) != :lt and
+          DateTime.diff(now, run.taken_at, :minute) > @intraday_stale_minutes ->
+        "the 10-minute snapshots have stopped (is the server running the current code?). " <>
           "Everything below is from #{ny_time(run.taken_at)}"
 
       hours >= Snapshots.stale_hours() ->

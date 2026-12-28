@@ -35,7 +35,7 @@ defmodule TradingPortfolio.MCP.Tools.GetPlan do
             regime ->
               plan =
                 run
-                |> Snapshots.sources()
+                |> Snapshots.plan_sources()
                 |> Plan.build(regime,
                   now: run.taken_at,
                   live_fills: if(params[:live_fills] == "real", do: :real, else: :all)

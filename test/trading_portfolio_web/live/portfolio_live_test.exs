@@ -180,6 +180,35 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
       assert view |> element("#plan-pnl") |> render() =~ "no running strategy fit the plan"
     end
 
+    test "during the session the suggestion and capital set stay on the morning's evidence",
+         %{conn: conn} do
+      a = live_record(@id, 0.1)
+      snapshot(sources([a]), now: ~U[2026-10-13 12:45:00Z])
+      {:ok, view, _html} = live(conn, ~p"/")
+      assert view |> element("#live-#{@id}") |> render() =~ "fits plan"
+      capital = view |> element("#capital-view") |> render()
+
+      bad = sources([today_close(a, -30.0)])
+      snapshot(bad, kind: "intraday", now: ~U[2026-10-13 14:10:00Z])
+      send(view.pid, :tick)
+      row = view |> element("#live-#{@id}") |> render()
+      assert row =~ "fits plan"
+      refute row =~ "consider pausing"
+      assert view |> element("#capital-view") |> render() == capital
+      assert view |> element("#plan-pnl-live") |> render() =~ "-$300.00"
+
+      # One failed read says so and shows no figure.
+      down = Map.put(bad, :trading_live, {:error, "connection refused"})
+      snapshot(down, kind: "intraday", now: ~U[2026-10-13 14:20:00Z])
+      send(view.pid, :tick)
+      assert view |> element("#plan-pnl") |> render() =~ "unknown: trading_live is down"
+
+      # After the close the day's trades count as evidence.
+      snapshot(bad, kind: "post_close", now: ~U[2026-10-13 20:15:00Z])
+      send(view.pid, :tick)
+      refute view |> element("#live-#{@id}") |> render() =~ "fits plan"
+    end
+
     test "without a snapshot from before the open it is unknown, not a guess", %{conn: conn} do
       rec = today_close(live_record(@id, 0.4), 1.0)
       snapshot(sources([rec]), kind: "manual", now: ~U[2026-10-13 18:00:00Z])

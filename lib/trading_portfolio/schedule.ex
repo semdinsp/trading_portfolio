@@ -86,8 +86,9 @@ defmodule TradingPortfolio.Schedule do
     if market_hours?(now), do: snapshot("intraday", opts), else: {:skip, :outside_market_hours}
   end
 
+  @doc "After the open, up to and including the close (early closes too)."
   # To the minute: cron starts the 16:00 run a moment after 16:00:00.
-  defp market_hours?(now) do
+  def market_hours?(now) do
     local = ny(now)
     time = %{DateTime.to_time(local) | second: 0, microsecond: {0, 0}}
 
