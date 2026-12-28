@@ -13,7 +13,7 @@ defmodule TradingPortfolio.Schedule do
     record `unconfirmed`.
     After the snapshot, the plan for the morning label is stored for the
     track record and the morning alert is sent.
-  - `intraday/1` (every 10 minutes, 09:40 to the close): snapshot every
+  - `intraday/1` (every 15 minutes, 09:45 to the close): snapshot every
     source, so today's figures move during the day. Stores no plan and
     sends no alert.
   - `post_close/1` (16:15): snapshot every source again, then measure and
@@ -77,7 +77,7 @@ defmodule TradingPortfolio.Schedule do
   end
 
   @doc """
-  Every 10 minutes while the market is open: snapshot every source. Skips
+  Every 15 minutes while the market is open: snapshot every source. Skips
   a run at or before the open or after the close (13:00 on early-close
   days); the one at the close itself counts.
   """

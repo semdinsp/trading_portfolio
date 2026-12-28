@@ -101,9 +101,9 @@ config :trading_portfolio, Oban,
        # Every minute 09:31-09:45: confirm or switch once trading_signal
        # has evaluated today's label; unconfirmed at 09:45.
        {"31-45 9 * * 1-5", TradingPortfolio.Workers.Confirm},
-       # Every 10 minutes while the market is open (Schedule.intraday/1
-       # skips the runs outside 09:40 to the close).
-       {"*/10 9-16 * * 1-5", TradingPortfolio.Workers.Intraday},
+       # Every 15 minutes while the market is open (Schedule.intraday/1
+       # skips the runs outside 09:45 to the close).
+       {"*/15 9-16 * * 1-5", TradingPortfolio.Workers.Intraday},
        # After the close (16:00, or 13:00 on early-close days).
        {"15 16 * * 1-5", TradingPortfolio.Workers.PostClose}
      ]}

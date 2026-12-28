@@ -156,7 +156,7 @@ defmodule TradingPortfolio.ScheduleTest do
 
     test "snapshots from after the open to the close, and tells open pages" do
       Schedule.subscribe()
-      assert {:ok, %{kind: "intraday"}} = intraday(@monday, ~T[09:40:00])
+      assert {:ok, %{kind: "intraday"}} = intraday(@monday, ~T[09:45:00])
       assert_receive {:portfolio_updated, {:snapshot, _}}
       # cron starts a moment late: the run at the close still counts
       assert {:ok, _} = intraday(@monday, ~T[16:00:03])
@@ -175,14 +175,14 @@ defmodule TradingPortfolio.ScheduleTest do
       assert {:skip, :not_a_trading_day} = intraday(~D[2026-12-25], ~T[11:00:00])
     end
 
-    test "the cron entry runs the intraday worker every 10 minutes" do
+    test "the cron entry runs the intraday worker every 15 minutes" do
       {_, cron} =
         Enum.find(
           Application.fetch_env!(:trading_portfolio, Oban)[:plugins],
           &match?({Oban.Plugins.Cron, _}, &1)
         )
 
-      assert {"*/10 9-16 * * 1-5", TradingPortfolio.Workers.Intraday} in cron[:crontab]
+      assert {"*/15 9-16 * * 1-5", TradingPortfolio.Workers.Intraday} in cron[:crontab]
     end
   end
 

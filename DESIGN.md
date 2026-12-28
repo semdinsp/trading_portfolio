@@ -173,7 +173,7 @@ strategy, whether today's label is one its evidence supports:
 "Strong or Leaning" uses the same combined paper/live level as the
 Combined column, for each of the nine labels. **Today** is the closes
 entered in today's NY session, in the fill sample the toggle picks, as
-of the snapshot's time (every 10 minutes while the market is open, then
+of the snapshot's time (every 15 minutes while the market is open, then
 16:15). The line above the table
 totals both for everything running. **Plan P&L**, above that line, is the
 net dollars of only the plan's strategies: those running and fitting the

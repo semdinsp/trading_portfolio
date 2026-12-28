@@ -48,7 +48,7 @@ missed run is flagged at the top of the page, not replayed.
 |---|---|
 | 08:45 | Snapshot every source (`pre_open`). The page shows the plan for the last known label and an alternative for every other label. That plan is **stored for the track record** (at Now, Target and every preset, with the rules version) and the **morning alert** goes to Telegram. |
 | 09:31-09:45, each minute | Once trading_signal has evaluated today's label: `confirmed`, or `switched` (that label's alternative becomes the plan, and an alert says so). At 09:45 without one: `unconfirmed`. |
-| 09:40 to the close, every 10 minutes | Snapshot every source (`intraday`), so Plan P&L and today's closes update through the day. Levels, suggestions and capital stay on the 08:45 evidence until 16:15. Stops at 13:00 on early-close days. About 7 MB of snapshots a day; none are deleted. |
+| 09:45 to the close, every 15 minutes | Snapshot every source (`intraday`), so Plan P&L and today's closes update through the day. Levels, suggestions and capital stay on the 08:45 evidence until 16:15. Stops at 13:00 on early-close days. About 4 MB of snapshots a day; none are deleted. |
 | 16:15 | Snapshot every source again (`post_close`), then **measure every earlier session's stored plan** and store its result. |
 
 ## Track record
