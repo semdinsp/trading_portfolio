@@ -166,6 +166,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
               <% running(@plan) == [] -> %>
                 <.answer heading="Nothing running in trading_live" />
               <% true -> %>
+                <.plan_today plan={@plan} />
                 <.running_summary plan={@plan} />
                 <p
                   :if={Enum.any?(running(@plan), &outside_plan?/1)}
@@ -446,6 +447,50 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
     """
   end
 
+  # What the plan's own strategies made today, in dollars. Off-regime and
+  # unproven strategies are left out; the summary line below counts them.
+  # Paper and live fills are never added together.
+  attr :plan, :map, required: true
+
+  defp plan_today(assigns) do
+    rows = Enum.reject(running(assigns.plan), &outside_plan?/1)
+
+    assigns =
+      assign(assigns,
+        count: length(rows),
+        totals: [
+          {"plan-today-paper", "paper", fill_total(rows, :simulated)},
+          {"plan-today-live", "live", fill_total(rows, :real)}
+        ],
+        as_of: as_of(assigns.plan)
+      )
+
+    ~H"""
+    <div id="plan-today" class="border border-base-300 bg-base-200 px-3 py-2 space-y-1">
+      <div class="text-[11px] uppercase tracking-wide text-base-content/70">
+        Plan P&amp;L today · {@plan.regime}
+      </div>
+      <div :if={@count > 0} class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+        <div :for={{id, name, t} <- @totals} id={id} class="font-data text-[11px]">
+          {name}
+          <span class="text-lg font-bold"><.signed value={t.pnl_net} format={:usd2} /></span>
+          net · {t.closes} closed
+        </div>
+      </div>
+      <div class="font-data text-[11px] text-base-content/50">
+        <%= if @count > 0 do %>
+          only the {@count} running strategies that fit the plan · closed trades entered {@plan.session_date} · as of the snapshot at {@as_of}
+        <% else %>
+          no running strategy fits the plan
+        <% end %>
+      </div>
+    </div>
+    """
+  end
+
+  defp as_of(plan),
+    do: plan.built_at |> TradingPortfolio.Market.ny() |> Calendar.strftime("%H:%M ET")
+
   # One line over the running table: how many strategies fit today's
   # label, how many are running off-regime, and what they did today.
   attr :plan, :map, required: true
@@ -462,10 +507,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
         unproven: Map.get(by_fit, :unproven, 0),
         paper: fill_total(rows, :simulated),
         live: fill_total(rows, :real),
-        as_of:
-          assigns.plan.built_at
-          |> TradingPortfolio.Market.ny()
-          |> Calendar.strftime("%H:%M ET")
+        as_of: as_of(assigns.plan)
       )
 
     ~H"""
@@ -473,7 +515,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
       {@count} running · <span class="text-info">{@fits} fit {@plan.regime}</span>
       · <span class={@off > 0 && "text-warning"}>{@off} off-regime</span>
       · {@unproven} unproven in any regime
-      · today ({@plan.session_date}):
+      · all running today ({@plan.session_date}):
       <span id="today-paper">
         paper {@paper.closes} closed, <.signed value={@paper.pnl_net} format={:usd2} /> net
       </span>
@@ -486,7 +528,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
     """
   end
 
-  # Today's closes and net across running strategies, for one fill type
+  # Today's closes and net across the given strategies, for one fill type
   # (:simulated = paper fills in trading_live, :real = live fills).
   defp fill_total(rows, kind) do
     %{

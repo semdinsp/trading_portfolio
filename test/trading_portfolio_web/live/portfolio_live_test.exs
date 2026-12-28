@@ -119,6 +119,33 @@ defmodule TradingPortfolioWeb.PortfolioLiveTest do
     assert row =~ "for normal|up"
   end
 
+  test "plan P&L today counts only strategies that fit the plan, paper and live apart",
+       %{conn: conn} do
+    # 2026-10-01 is the fixtures' first session: two closes per strategy.
+    fits = live_record(@id, 0.5)
+    [first | rest] = fits.closes
+    fits = %{fits | closes: [%{first | simulated?: true, pnl_net: 7.0} | rest]}
+    off = live_record(@neg, 0.4, "stressed|down")
+    snapshot(sources([fits, off]), now: ~U[2026-10-01 22:00:00Z])
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    paper = view |> element("#plan-today-paper") |> render()
+    assert paper =~ "$7.00"
+    assert paper =~ "1 closed"
+
+    live = view |> element("#plan-today-live") |> render()
+    assert live =~ "$5.00"
+    assert live =~ "1 closed"
+
+    # The line for everything running still includes the off-regime one.
+    assert view |> element("#today-live") |> render() =~ "$13.00"
+
+    # On an alternative no running strategy fits, it says so.
+    render_click(view, "view_regime", %{"label" => "calm|up"})
+    assert view |> element("#plan-today") |> render() =~ "no running strategy fits the plan"
+    refute has_element?(view, "#plan-today-live")
+  end
+
   test "source health says what each ok source supplied, and DOWN in words", %{conn: conn} do
     snapshot(good_sources() |> Map.put(:trading_pairs, {:error, "connection refused"}))
     {:ok, view, _html} = live(conn, ~p"/")

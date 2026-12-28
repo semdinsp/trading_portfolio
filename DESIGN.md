@@ -174,7 +174,10 @@ strategy, whether today's label is one its evidence supports:
 Combined column, for each of the nine labels. **Today** is the closes
 entered in today's NY session, in the fill sample the toggle picks, as
 of the snapshot's time (16:15 after the close). The line above the table
-totals both. Neither changes the suggestion; off-regime pausing is one
+totals both for everything running. **Plan P&L today**, above that line,
+is the net dollars of only the running strategies that fit the plan's
+label, paper and live fills shown separately and never added together;
+closed trades only, at their actual size. Neither changes the suggestion; off-regime pausing is one
 of the plan variants the track record scores.
 
 ### Real fills / All fills toggle
