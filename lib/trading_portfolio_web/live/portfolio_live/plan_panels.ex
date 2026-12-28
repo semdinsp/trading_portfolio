@@ -464,7 +464,7 @@ defmodule TradingPortfolioWeb.PortfolioLive.PlanPanels do
       <%= case @pnl do %>
         <% :before_open -> %>
           <div class="font-data text-[11px] text-base-content/50">
-            no trades yet: the latest snapshot ({@as_of}) is from before the open; updates after the 16:15 snapshot
+            no trades yet: the latest snapshot ({@as_of}) is from before the open; updates every 10 minutes from 09:40 ET
           </div>
         <% {:unknown, reason} -> %>
           <div class="font-data text-[11px] text-warning">unknown: {reason}</div>

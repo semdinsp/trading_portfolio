@@ -16,7 +16,7 @@ defmodule TradingPortfolio.Snapshots do
 
   @doc """
   Store one fetch. `sources` is `Fetcher.fetch_all/0`'s result; `kind` is
-  e.g. `"pre_open"`, `"confirm"`, `"post_close"` or `"manual"`.
+  e.g. `"pre_open"`, `"intraday"`, `"post_close"` or `"manual"`.
   """
   def record(sources, kind, opts \\ []) do
     now = opts |> Keyword.get(:now, DateTime.utc_now()) |> stored_time()

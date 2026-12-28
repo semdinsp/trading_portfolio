@@ -150,6 +150,42 @@ defmodule TradingPortfolio.ScheduleTest do
     end
   end
 
+  describe "intraday/1" do
+    defp intraday(date, time),
+      do: Schedule.intraday(now: ny(date, time), fetch_all: fn -> Fixtures.sources([]) end)
+
+    test "snapshots from after the open to the close, and tells open pages" do
+      Schedule.subscribe()
+      assert {:ok, %{kind: "intraday"}} = intraday(@monday, ~T[09:40:00])
+      assert_receive {:portfolio_updated, {:snapshot, _}}
+      # cron starts a moment late: the run at the close still counts
+      assert {:ok, _} = intraday(@monday, ~T[16:00:03])
+
+      assert TradingPortfolio.TrackRecord.stored_plan(@monday) == nil
+      assert Snapshots.latest_for_session(@monday, "pre_open") == nil
+    end
+
+    test "skips outside market hours, after an early close, and on holidays" do
+      for t <- [~T[09:00:00], ~T[09:30:01], ~T[16:10:00]],
+          do: assert({:skip, :outside_market_hours} = intraday(@monday, t))
+
+      # Christmas Eve closes at 13:00.
+      assert {:ok, _} = intraday(~D[2026-12-24], ~T[13:00:01])
+      assert {:skip, :outside_market_hours} = intraday(~D[2026-12-24], ~T[13:10:00])
+      assert {:skip, :not_a_trading_day} = intraday(~D[2026-12-25], ~T[11:00:00])
+    end
+
+    test "the cron entry runs the intraday worker every 10 minutes" do
+      {_, cron} =
+        Enum.find(
+          Application.fetch_env!(:trading_portfolio, Oban)[:plugins],
+          &match?({Oban.Plugins.Cron, _}, &1)
+        )
+
+      assert {"*/10 9-16 * * 1-5", TradingPortfolio.Workers.Intraday} in cron[:crontab]
+    end
+  end
+
   test "previous_session_run is the latest run from an earlier New York date" do
     srcs = Fixtures.sources([])
     {:ok, fri} = Snapshots.record(srcs, "post_close", now: ny(~D[2026-12-18], ~T[16:15:00]))
