@@ -11,9 +11,9 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
 
   # What a down source takes away, for the strip at the top.
   @missing %{
-    trading_system: "its paper versions are not screened",
-    trading_options_sim: "its paper versions are not screened",
-    trading_pairs: "its paper versions are not screened",
+    trading_system: "its paper versions, which are not screened",
+    trading_options_sim: "its paper versions, which are not screened",
+    trading_pairs: "its paper versions, which are not screened",
     trading_live: "what is live now, its limits, and the whole capital view",
     trading_signal: "today's regime label: pick a label under Alternatives",
     trading_risk: "net liquidation: Now uses the setting"
@@ -131,6 +131,13 @@ defmodule TradingPortfolioWeb.PortfolioLive.View do
       {:ok, l} -> l
       _ -> nil
     end
+  end
+
+  @doc "A New York time, with the day only when it isn't `now`'s: `10:30 ET`, `Tue 29 Dec 08:45 ET`."
+  def clock(%DateTime{} = at, %DateTime{} = now) do
+    at = Schedule.ny(at)
+    same_day? = DateTime.to_date(at) == Schedule.session_date(now)
+    Calendar.strftime(at, if(same_day?, do: "%H:%M ET", else: "%a %-d %b %H:%M ET"))
   end
 
   def missing(app), do: Map.get(@missing, app, "its data")

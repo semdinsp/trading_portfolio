@@ -186,6 +186,49 @@ defmodule TradingPortfolio.ScheduleTest do
     end
   end
 
+  describe "next_snapshot/1" do
+    test "follows the schedule, early closes, weekends and holidays" do
+      next = fn d, t -> Schedule.next_snapshot(ny(d, t)) end
+      eve = ~D[2026-12-24]
+
+      assert next.(@monday, ~T[07:00:00]) == ny(@monday, ~T[08:45:00])
+      assert next.(@monday, ~T[08:45:00]) == ny(@monday, ~T[09:45:00])
+      assert next.(@monday, ~T[10:21:00]) == ny(@monday, ~T[10:30:00])
+      assert next.(@monday, ~T[16:00:00]) == ny(@monday, ~T[16:15:00])
+      assert next.(eve, ~T[13:00:00]) == ny(eve, ~T[16:15:00])
+      # Christmas is a Friday: the next session is Monday.
+      assert next.(eve, ~T[17:00:00]) == ny(~D[2026-12-28], ~T[08:45:00])
+    end
+  end
+
+  describe "check now" do
+    test "takes a snapshot any day and tells open pages" do
+      Schedule.subscribe()
+      fetch = fn -> Fixtures.sources([]) end
+
+      assert {:ok, %{kind: "manual"}} =
+               Schedule.check_now(now: ny(~D[2026-12-25], ~T[11:00:00]), fetch_all: fetch)
+
+      assert_receive {:portfolio_updated, {:snapshot, _}}
+    end
+
+    test "queues one at a time, then none until the period has passed" do
+      assert :started = Schedule.request_check()
+      assert :running = Schedule.request_check()
+
+      import Ecto.Query
+      jobs = from(j in Oban.Job, where: j.worker == "TradingPortfolio.Workers.CheckNow")
+      assert Repo.aggregate(jobs, :count) == 1
+
+      Repo.update_all(jobs, set: [state: "completed", completed_at: DateTime.utc_now()])
+      assert :too_soon = Schedule.request_check()
+
+      old = DateTime.add(DateTime.utc_now(), -TradingPortfolio.Workers.CheckNow.period_s() - 1)
+      Repo.update_all(jobs, set: [inserted_at: old, scheduled_at: old])
+      assert :started = Schedule.request_check()
+    end
+  end
+
   test "previous_session_run is the latest run from an earlier New York date" do
     srcs = Fixtures.sources([])
     {:ok, fri} = Snapshots.record(srcs, "post_close", now: ny(~D[2026-12-18], ~T[16:15:00]))
